@@ -1,40 +1,136 @@
 # Intune Client Report
 
-**gpresult for Intune**: a portable Windows GUI tool that shows, on the client itself:
+![version](https://img.shields.io/badge/version-1.0.0-blue) ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4) ![license](https://img.shields.io/badge/license-MIT-green)
 
-- every applied MDM/CSP setting and which source set it (Intune, other MDM, local)
-- conflicts: same setting from multiple providers, and GPO + MDM overlap (co-management)
-- MDM / Entra ID / device registration errors (grouped, with counts)
-- Entra join and PRT state, MDM enrollment, last sync, co-management flags
-- Intune Win32 app and PowerShell script results
-- hardware and security: model, BIOS, OS build, TPM, Secure Boot, BitLocker, Defender
-- optional: Intune policy names plus per-setting conflict/error via Microsoft Graph
+**gpresult for Intune.** Two portable Windows tools (single EXE each, no .NET install needed):
 
-## Build
-```cmd
-winget install Microsoft.DotNet.SDK.8
-build.cmd
+- **IntuneClientReport.exe** runs on the client and shows which MDM policy sets what, from which source, where the conflicts are and what failed, with a global setting search.
+- **IntunePolicyCompare.exe** compares reports: device vs device, device vs baseline, before vs after, or many devices side by side. It only reads JSON files, so it needs no admin rights.
+
+![Setting search in Intune Client Report](docs/images/report-search.png)
+
+## Features
+
+### Intune Client Report
+- Every applied MDM/CSP setting (`PolicyManager\current`, device **and** user scope) with the source that set it (Intune, other MDM, local), its CSP path, Settings Catalog display name and description.
+- **Global setting search**: type `AllowCamera`, `Update/DeferQualityUpdatesPeriodInDays`, "Allow Camera", "Quality update deferral period" or just `camera`. The search covers **all** sections and shows value, source, Intune policy name and state (OK / Conflict / Error). Catalog settings that exist but are not set on the device appear as grey "exists, not configured" rows. Double-click jumps to the row.
+- Conflicts: the same setting from several providers, and GPO + MDM overlap (co-management).
+- MDM / Entra ID / device registration errors from the event logs (grouped, with counts).
+- Entra join and PRT state, MDM enrollment, last sync, co-management flags.
+- Intune Win32 app and PowerShell script results.
+- Hardware and security: model, BIOS, OS build, TPM, Secure Boot, BitLocker, Defender.
+- Optional: Intune policy names and per-setting conflict/error via Microsoft Graph.
+- HTML and JSON report; open a JSON from another device with **Open JSON…**.
+
+### Intune Policy Compare
+| | |
+|---|---|
+| ![A vs B](docs/images/compare-ab.png) | ![N devices](docs/images/compare-matrix.png) |
+
+- **A ↔ B**: "Why does it work on PC A and not on PC B?" Status per setting: Equal, Different, Only in A, Only in B, Conflict in A/B. Policies are keyed by Scope + Area + Setting; apps (state/error code), scripts, enrollment, Entra join/PRT, co-management, hardware/BIOS/OS build, Defender and BitLocker are compared too.
+- **Baseline**: "Save A as baseline" writes a golden device without identities (serials, device IDs, UPNs, timestamps) to compare future devices against.
+- **Before / after**: the same device at two points in time.
+- **N devices**: a folder of reports becomes a matrix that shows which setting differs on which device.
+- Summary cards, red/yellow/green grid, "Differences only", the same setting search as the report.
+- Export to HTML, CSV and Markdown (for tickets and blog posts).
+- Ignore list `compare-ignore.json` (wildcards) for volatile values.
+- Live mode "This device": runs the collector elevated and loads the result as B.
+- CLI for automation, with exit code 0 = equal, 1 = differences, 2 = error.
+
+## Download
+Get both EXEs and `SHA256SUMS.txt` from the [latest release](https://github.com/mistermodernwork/intune-client-report/releases/latest).
+
+```powershell
+Get-FileHash .\IntuneClientReport.exe -Algorithm SHA256   # compare with SHA256SUMS.txt
 ```
-→ `publish\IntuneClientReport.exe` (self-contained single file, no .NET needed on clients, runs as admin)
 
-## Use
-Start the EXE → **Run report**. Tabs with color-coded results, filter, CSV export, full HTML report.
-Output: `C:\ProgramData\IntuneClientReport\` (HTML + JSON).
+## Usage
 
-The collector also runs standalone:
+### Report on a client
+Start `IntuneClientReport.exe` (it asks for admin rights) and click **Run report**. Results open in tabs; output goes to `C:\ProgramData\IntuneClientReport\` (HTML + JSON).
+
+```cmd
+IntuneClientReport.exe --json \\server\reports\IntuneClientReport-PC-DEMO01.json --search camera
+```
+
+The collector also runs on its own (Windows PowerShell 5.1 or PowerShell 7, as admin):
 ```powershell
 .\scripts\Get-IntuneClientReport.ps1 -IncludeMdmDiag
 .\scripts\Get-IntuneClientReport.ps1 -ResolveWithGraph -Days 14
 ```
 
+### Search report JSON files without the GUI
+```powershell
+.\tools\Find-IntuneSetting.ps1 -Json .\IntuneClientReport-PC-DEMO01.json -Name camera
+.\tools\Find-IntuneSetting.ps1 -Json \\server\reports -Name DeferQualityUpdatesPeriodInDays -Exact -NoCatalogHints |
+    Format-Table Device, Value, Source, State
+```
+It prints the same columns and the same hits as the GUI search (enforced by a test).
+
+### Compare
+```cmd
+IntunePolicyCompare.exe --a PC-DEMO01.json --b PC-DEMO02.json --out diff.html --only-diff
+IntunePolicyCompare.exe --a baseline.json --b PC-DEMO03.json --out diff.md
+IntunePolicyCompare.exe --folder \\server\reports --out matrix.csv --only-diff
+IntunePolicyCompare.exe --save-baseline PC-DEMO01.json --out baseline.json --name "Golden device"
+IntunePolicyCompare.exe --search camera --json PC-DEMO01.json
+```
+```powershell
+& .\IntunePolicyCompare.exe --a a.json --b b.json
+if ($LASTEXITCODE -eq 1) { 'Differences found' }
+```
+See [docs/compare.md](docs/compare.md) for all options.
+
+## Build
+```cmd
+winget install Microsoft.DotNet.SDK.10
+build.cmd
+```
+→ `publish\IntuneClientReport.exe` and `publish\IntunePolicyCompare.exe` (win-x64, self-contained single file, target .NET 8). The SDK is only needed on the build machine.
+
+```cmd
+dotnet test IntuneTools.sln
+```
+
+Refresh the offline settings catalog (the repo ships a seed with common Policy CSP settings):
+```powershell
+.\tools\Update-SettingCatalog.ps1 -PolicyCspOnly   # Graph sign-in, DeviceManagementConfiguration.Read.All
+.\build.cmd
+```
+
+## Repository layout
+```
+src/IntuneClientReport/    report GUI (WinForms), embeds the collector and the catalog
+src/IntunePolicyCompare/   compare GUI + CLI
+src/Shared/                report model, catalog, search, diff engine, exports
+scripts/                   Get-IntuneClientReport.ps1 (collector)
+tools/                     Find-IntuneSetting.ps1, Update-SettingCatalog.ps1
+data/                      settings-catalog.json, compare-ignore.json
+tests/                     xUnit tests, anonymized sample reports
+docs/                      architecture, JSON schema, setting search, compare
+```
+
+## Documentation
+- [Architecture](docs/architecture.md)
+- [Report JSON schema](docs/json-schema.md)
+- [Setting search](docs/setting-search.md)
+- [Intune Policy Compare](docs/compare.md)
+
+## Privacy
+Reports contain device data (computer name, serial number, UPN, tenant, device ID). Keep them inside your organization. Baselines written by Intune Policy Compare leave those identities out. Nothing is sent anywhere unless you use `-ResolveWithGraph` (reads from your own tenant).
+
 ## Roadmap
-- [ ] Global setting search (CSP name, Settings Catalog display name, value) across all sections and in JSON
-- [ ] Offline settings catalog for friendly names
-- [ ] **Intune Policy Compare**: separate portable tool to diff reports (device vs device, baseline, before/after, N devices)
-- [ ] GitHub Actions release builds
+- [x] Global setting search (CSP name, Settings Catalog display name, CSP path, value) across all sections and in JSON
+- [x] Offline settings catalog for friendly names
+- [x] Intune Policy Compare: device vs device, baseline, before/after, N devices
+- [x] GitHub Actions release builds
+- [ ] Full Settings Catalog in the release build (generated in CI from a service principal)
+- [ ] Policy names for Settings Catalog profiles without per-setting device states
+- [ ] Code-signed EXEs
+- [ ] ARM64 builds
 
 ## Author
-MisterModernWork · [Mister Modern Work](https://github.com/mistermodernwork)
+MisterModernWork · [github.com/mistermodernwork](https://github.com/mistermodernwork)
 
 ## License
-MIT
+[MIT](LICENSE)

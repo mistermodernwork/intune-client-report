@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Compare CLI: `--a/--b`, `--folder`, `--out` (html/csv/md), `--only-diff`, `--save-baseline`, `--search`; exit code 0 = equal, 1 = differences, 2 = error.
 - Third anonymized sample `PC-DEMO03`; tests for diff counts, keys, ignore list, matrix, baseline round trip, exports and CLI exit codes.
 - **Intune Policy Compare** (`IntunePolicyCompare.exe`, portable, no admin): load A/B by drag & drop or file dialog (or a folder for N devices), summary cards, colored grid (Category · DisplayName · Setting · Value A · Value B · Source A · Source B · Status), "Differences only", the same setting search as the report, export to HTML/CSV/Markdown, "Save A as baseline", live mode "This device" (runs the collector elevated and loads it as B).
+- Documentation: README with screenshots (anonymized sample data), `docs/architecture.md`, `docs/json-schema.md`, `docs/setting-search.md`, `docs/compare.md`.
 ### Changed
 - `Get-IntuneClientReport.ps1`: PSScriptAnalyzer clean (`Get-RegValues` renamed to `Get-RegValueList`, no empty catch block).
 - `build.cmd` builds both EXEs into `publish\` (`build.cmd nopause` for unattended use).
