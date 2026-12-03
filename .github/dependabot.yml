@@ -1,0 +1,23 @@
+# Weekly update PRs for the pinned GitHub Actions (SHA + version comment) and the test packages.
+# The EXEs themselves have no NuGet dependencies.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      test-packages:
+        patterns: ['*']
+    commit-message:
+      prefix: test
