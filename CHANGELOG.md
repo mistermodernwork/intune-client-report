@@ -6,6 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] – 2026-12-03
+
+Every Intune Management Extension error in plain words.
+
+### Added
+- **IME log errors** (new section and tab): all IME logs (`IntuneManagementExtension`, `AppWorkload`, `AppActionProcessor`, `AgentExecutor`, `HealthScripts`, `ClientHealth`, … and rolled-over copies) of the last `-Days` days. Errors, warnings with a failure code or exception, and failing exit codes (`lpExitCode: 1603`), grouped with a count, with the app name, `Code`, `Reason` and `Hint`. The reason comes from the result code, a known message (download, hash check, timeout, sign-in, proxy/TLS, script signature, detection, requirements, restart, supersedence, dependency, disk space), a .NET exception, or the message itself with its area. A new issue counts IME errors.
+- Result code table: installer and script exit codes (1603, 1618, 1619, 1625, 1633, 1638, 3010, 1641, …), Windows app/MSIX codes (0x80073CF0/CF3/CFB/CFF, 0x80CF201C), Intune app codes (0x87D00213, 0x87D00324, 0x87D00329, 0x87D00607, 0x87D01201, …), hash, COM and WMI codes, from the Microsoft app installation error references. `IntunePolicyCompare.exe --explain 1603` and the search bar explain them.
+- Win32 apps: `Hint`, `Applicability` and `LogDetail` (latest log error of the app); state shown by family. Scripts: `Reason`, `Hint`, `LogDetail`.
+- Collector `-ImeLogOnly [-ImeLogPath <folder>]`: only the IME logs as JSON, without admin rights and without writing files (e.g. for logs copied from a user's device).
+- "Search in values" also matches error reasons; IME log errors show their code as the value.
+
+### Fixed
+- Collector run with `powershell.exe -File` (Windows PowerShell 5.1) failed because `$PSScriptRoot` is empty in parameter defaults; the catalog and code table paths are now resolved after the parameters.
+- Win32 app names from the IME log were not read in Windows PowerShell 5.1 (a JSON array was enumerated as one object).
+
 ## [1.2.0] – 2026-12-03
 
 Local diagnostics without a tenant sign-in: why a setting failed, which policy it came from, whether two policies conflict, and why the device is non-compliant, read on the device.
@@ -67,7 +82,8 @@ First public release: **IntuneClientReport.exe** ("gpresult for Intune") and **I
 - Both GUIs scale with the display DPI (high-DPI mode in the project file, WFAC010) and open at 90 % of the screen working area.
 - Author is MisterModernWork.
 
-[Unreleased]: https://github.com/mistermodernwork/intune-client-report/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/mistermodernwork/intune-client-report/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/mistermodernwork/intune-client-report/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/mistermodernwork/intune-client-report/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/mistermodernwork/intune-client-report/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/mistermodernwork/intune-client-report/releases/tag/v1.0.0
