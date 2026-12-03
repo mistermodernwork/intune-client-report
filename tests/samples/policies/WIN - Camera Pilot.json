@@ -1,0 +1,15 @@
+{
+  "name": "WIN - Camera Pilot",
+  "description": "Demo export: allows the camera and conflicts with WIN - Device Restrictions.",
+  "platforms": "windows10",
+  "technologies": "mdm",
+  "settings": [
+    {
+      "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_policy_config_camera_allowcamera",
+        "choiceSettingValue": { "value": "device_vendor_msft_policy_config_camera_allowcamera_1", "children": [] }
+      }
+    }
+  ]
+}
