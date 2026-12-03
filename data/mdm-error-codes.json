@@ -8,7 +8,12 @@
     "https://learn.microsoft.com/troubleshoot/mem/intune/app-management/troubleshoot-app-install",
     "https://learn.microsoft.com/troubleshoot/mem/intune/app-management/app-install-error-codes",
     "https://learn.microsoft.com/intune/configmgr/tenant-attach/app-install-error-reference",
-    "https://learn.microsoft.com/intune/device-management/tools/management-extension-windows#intune-management-extension-logs"
+    "https://learn.microsoft.com/intune/device-management/tools/management-extension-windows#intune-management-extension-logs",
+    "https://learn.microsoft.com/autopilot/troubleshooting-faq",
+    "https://learn.microsoft.com/autopilot/known-issues",
+    "https://learn.microsoft.com/autopilot/device-preparation/troubleshooting-faq",
+    "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/understand-troubleshoot-esp",
+    "https://learn.microsoft.com/windows/client-management/mdm-diagnose-enrollment"
   ],
   "syncml": {
     "200": { "meaning": "Command completed successfully." },
@@ -83,7 +88,16 @@
     "0x80041009": { "meaning": "WMI: not available (WBEM_E_NOT_AVAILABLE)." },
     "0x8004100E": { "meaning": "WMI: invalid namespace (WBEM_E_INVALID_NAMESPACE).", "hint": "A detection or requirement script queries a WMI namespace that doesn't exist on this device." },
     "0x8018000A": { "meaning": "The device is already enrolled." },
-    "0x8018002B": { "meaning": "Auto MDM enrollment failed.", "hint": "The UPN has an unverified or non-routable domain (e.g. .local), or MDM user scope is None." }
+    "0x8018002B": { "meaning": "Auto MDM enrollment failed.", "hint": "The UPN has an unverified or non-routable domain (e.g. .local), or MDM user scope is None." },
+    "0x800705B4": { "meaning": "Timeout. In Autopilot: the Enrollment Status Page or a step of it ran out of time; in self-deploying mode often a device without TPM 2.0 (for example a virtual machine).", "hint": "Check which ESP phase timed out (Autopilot section, Event log errors), raise the ESP timeout or reduce blocking apps; self-deploying and pre-provisioning need TPM 2.0 on a physical device." },
+    "0x80180003": { "meaning": "The user is not authorized to enroll: device limit reached, device type blocked, Windows Home, or users may not join devices to Microsoft Entra ID.", "hint": "Check the user's device limit, enrollment restrictions and Entra device settings (Users may join devices)." },
+    "0x80180014": { "meaning": "MDM enrollment blocked: Windows (MDM) or personally owned devices are blocked by an enrollment restriction, or a self-deploying / pre-provisioned Autopilot device is reused without unblocking.", "hint": "Intune: Device platform restrictions (allow Windows MDM / personally owned for the user), or Windows Autopilot devices > Unblock device and redeploy." },
+    "0x80180018": { "meaning": "MDM enrollment failed: the user has no valid Intune license.", "hint": "Assign an Intune (or Microsoft 365 with Intune) license to the user." },
+    "0x80180022": { "meaning": "Autopilot enrollment failed: the device runs Windows Home.", "hint": "Upgrade to Windows Pro or higher." },
+    "0x801C0003": { "meaning": "The user is not authorized to join or enroll: device limit reached, device type blocked, Windows Home, or users may not join devices to Microsoft Entra ID.", "hint": "Check the user's device limit, enrollment restrictions and Entra device settings (Users may join devices)." },
+    "0x801C03EA": { "meaning": "TPM attestation failed, so the Microsoft Entra join with a device token failed (self-deploying / pre-provisioning).", "hint": "The TPM must be version 2.0, enabled and not in reduced functionality mode; update the TPM firmware. Also check that the device is not in two groups with different Autopilot profiles." },
+    "0x801C03F3": { "meaning": "Microsoft Entra ID can't find the device object (it was deleted).", "hint": "Remove the device from Microsoft Entra ID, Intune and Windows Autopilot, then register it with Autopilot again to recreate the device object." },
+    "0xC1036501": { "meaning": "Automatic MDM enrollment is not possible: there are several MDM configurations in Microsoft Entra ID.", "hint": "Microsoft Entra ID > Mobility (MDM and MAM): keep one MDM app with a user scope for this user." }
   },
   "exitCodes": {
     "0": { "meaning": "Success." },
@@ -131,5 +145,46 @@
     { "mask": "0xFFFF0000", "value": "0x87D10000", "meaning": "Intune agent / configuration item status code." },
     { "mask": "0xFFFF0000", "value": "0x80180000", "meaning": "MDM enrollment error (MENROLL_E_*).", "hint": "See 'Troubleshooting Windows device enrollment errors in Intune'." },
     { "mask": "0xFFFF0000", "value": "0x801C0000", "meaning": "Device registration (dsreg) error.", "hint": "Check dsregcmd /status and the User Device Registration/Admin event log." }
-  ]
+  ],
+  "eventLogs": [
+    { "log": "Microsoft-Windows-ModernDeployment-Diagnostics-Provider/Autopilot", "short": "Autopilot", "levels": [1, 2, 3] },
+    { "log": "Microsoft-Windows-ModernDeployment-Diagnostics-Provider/ManagementService", "short": "ManagementService", "levels": [1, 2] },
+    { "log": "Microsoft-Windows-Provisioning-Diagnostics-Provider/Admin", "short": "Provisioning", "levels": [1, 2] },
+    { "log": "Microsoft-Windows-Shell-Core/Operational", "short": "Shell-Core", "levels": [1, 2, 3, 4], "match": "CloudExperienceHost Web App Event" },
+    { "log": "Microsoft-Windows-BitLocker/BitLocker Management", "short": "BitLocker", "levels": [1, 2] },
+    { "log": "Microsoft-Windows-LAPS/Operational", "short": "LAPS", "levels": [1, 2] },
+    { "log": "Microsoft-Windows-WindowsUpdateClient/Operational", "short": "WindowsUpdate", "levels": [1, 2] },
+    { "log": "System", "short": "System", "ids": [41, 6008, 1001, 7, 51, 153, 55, 7000, 7009, 7023, 7031, 7034] },
+    { "log": "Application", "short": "Application", "ids": [1000, 1002] }
+  ],
+  "events": {
+    "Autopilot|100": { "reason": "The device is still waiting for its Autopilot profile (usually temporary).", "hint": "If it stays: check network access to the Autopilot service and that a profile is assigned." },
+    "Autopilot|171": { "reason": "TPM attestation failed (needed for self-deploying mode and pre-provisioning).", "hint": "TPM 2.0, enabled, not in reduced functionality mode; update the TPM firmware. Virtual machines are not supported." },
+    "Autopilot|172": { "reason": "The Autopilot profile could not be marked as available (usually follows event 171).", "hint": "Fix the TPM attestation error first." },
+    "Autopilot|807": { "reason": "ZtdDeviceIsNotRegistered: the device is not registered with Windows Autopilot.", "hint": "Upload the hardware hash to Intune and assign a deployment profile (or use Autopilot device preparation, which needs no registration)." },
+    "Autopilot|809": { "reason": "ZtdDeviceHasNoAssignedProfile: the assigned profile was deleted.", "hint": "Assign another Autopilot profile to the device and enroll again." },
+    "Autopilot|815": { "reason": "ZtdDeviceHasNoAssignedProfile: no profile is assigned and the tenant has no default profile.", "hint": "Assign an Autopilot deployment profile to a group that contains the device." },
+    "Autopilot|908": { "reason": "Serial number or product key in Autopilot doesn't match this hardware (SerialNumberMismatch / ProductKeyIdMismatch).", "hint": "Register the device again (new hardware hash), then enroll again." },
+    "BitLocker|846": { "reason": "The BitLocker recovery key could not be backed up to Microsoft Entra ID.", "hint": "Check the Entra join (dsregcmd /status) and network; with 'require backup before enabling' BitLocker stays off until the backup works." },
+    "System|41": { "reason": "The device restarted without shutting down cleanly (crash, hang, power loss or forced off).", "hint": "Look for event 1001 (bugcheck) at the same time; without one check power, firmware and drivers.", "provider": "Kernel-Power" },
+    "System|6008": { "reason": "The previous shutdown was unexpected.", "hint": "See event 41 / 1001 at the same time.", "provider": "EventLog" },
+    "System|1001": { "reason": "The device crashed with a blue screen; the bugcheck code is in the message.", "hint": "Analyse the memory dump (C:\\Windows\\MEMORY.DMP or Minidump); update drivers and firmware.", "provider": "BugCheck|WER-SystemErrorReporting" },
+    "System|7": { "reason": "The disk reported a bad block.", "hint": "Check the disk health (SMART / vendor tool) and plan to replace it.", "provider": "disk" },
+    "System|51": { "reason": "An error was detected on the disk during a paging operation.", "hint": "Check the disk, cabling and storage driver.", "provider": "disk" },
+    "System|153": { "reason": "Disk I/O had to be retried.", "hint": "Usually storage or driver trouble; update the storage driver and firmware.", "provider": "disk" },
+    "System|55": { "reason": "The file system on the disk is corrupt.", "hint": "Run chkdsk /scan; check the disk.", "provider": "Ntfs" },
+    "System|7000": { "reason": "A service failed to start.", "hint": "The message names the service and the reason.", "provider": "Service Control Manager" },
+    "System|7009": { "reason": "A service didn't start in time.", "hint": "The message names the service; a slow disk or a hanging dependency is common.", "provider": "Service Control Manager" },
+    "System|7023": { "reason": "A service stopped with an error.", "hint": "The message names the service and the error.", "provider": "Service Control Manager" },
+    "System|7031": { "reason": "A service crashed and was restarted.", "hint": "The message names the service; repeated crashes point to a broken install.", "provider": "Service Control Manager" },
+    "System|7034": { "reason": "A service crashed unexpectedly.", "hint": "The message names the service.", "provider": "Service Control Manager" },
+    "Application|1000": { "reason": "An application crashed.", "hint": "The first line names the program and the faulting module.", "provider": "Application Error" },
+    "Application|1002": { "reason": "An application stopped responding and was closed.", "hint": "The first line names the program.", "provider": "Application Hang" },
+    "WindowsUpdate|20": { "reason": "A Windows update failed to install.", "hint": "The code in the message says why; check free disk space and the servicing stack." }
+  },
+  "oobeEvents": {
+    "UnifiedEnrollment_ProvisioningProgressPage_ApplicationsFailed": { "reason": "Enrollment Status Page: an app it tracks failed to install.", "hint": "See Win32 Apps and IME log errors for the failed app." },
+    "UnifiedEnrollment_ProvisioningProgressPage_DeviceConfigurationTimeOut": { "reason": "Enrollment Status Page: device setup timed out.", "hint": "Raise the ESP timeout, reduce the blocking apps, or find the app that hangs (Autopilot section, ESP tracking)." },
+    "CommercialOOBE_ESPDevicePreparation_PolicyProvidersInstallation_TimedOut": { "reason": "Enrollment Status Page (device preparation phase): timed out waiting for the policy providers (Intune Management Extension, ConfigMgr client) to report their policies.", "hint": "Check the Sidecar / ConfigMgr InstallationState in the Autopilot section; for co-management see %windir%\\ccmsetup\\Logs\\ccmsetup.log." }
+  }
 }
