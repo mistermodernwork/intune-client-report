@@ -1,0 +1,28 @@
+# Build
+bin/
+obj/
+publish/
+*.user
+.vs/
+
+# Reports from real devices (never publish)
+*.json
+!data/*.json
+!tests/samples/*.json
+IntuneClientReport-*.html
+MDMDiag-*/
+
+# AI assistant / personal notes – keep out of public repo
+CLAUDE.md
+CLAUDE*.md
+.claude/
+.claude*
+*.prompt.md
+prompts/
+.obsidian/
+Obsidian/
+_handoff.md
+.mcp.json
+AGENTS.md
+.cursor/
+.github/copilot-instructions.md
