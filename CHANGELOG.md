@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `global.json`, `Directory.Build.props` (central version and author), `.gitattributes`, `PSScriptAnalyzerSettings.psd1`.
 - Offline settings catalog `data/settings-catalog.json` (seed: 49 common Policy CSP settings), embedded in the EXEs; maps PolicyManager Area/Setting to Settings Catalog display names via `baseUri`/`offsetUri`, falls back to a unique setting name.
 - Global setting search engine in the shared library: technical CSP name, display name, CSP path or catalog keyword, case-insensitive substring or exact match, optional search in values; reports OK/Conflict/Error/Warning per row and lists catalog settings that are not configured on the device.
+- Tests for catalog mapping, search rules, performance (5,000 rows < 200 ms) and parity between the GUI search and `Find-IntuneSetting.ps1`.
 ### Changed
 - `Get-IntuneClientReport.ps1`: PSScriptAnalyzer clean (`Get-RegValues` renamed to `Get-RegValueList`, no empty catch block).
 - `build.cmd` builds both EXEs into `publish\` (`build.cmd nopause` for unattended use).
