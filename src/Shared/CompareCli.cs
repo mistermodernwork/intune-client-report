@@ -20,6 +20,9 @@ public static class CompareCli
           IntunePolicyCompare.exe --save-baseline report.json --out baseline.json [--name "Golden device"]
         Search a report (same search as the GUI):
           IntunePolicyCompare.exe --search camera --json report.json [--exact] [--in-values]
+        Redacted copy for vendors, tickets or issues (user, device, tenant identities replaced):
+          IntunePolicyCompare.exe --redact report.json [--out report.redacted.json]
+          IntunePolicyCompare.exe --redact \\server\reports [--out <folder>]   (default: <folder>\redacted)
 
         Options:
           --ignore <file>    ignore list (default: compare-ignore.json next to the EXE, else built-in)
@@ -42,6 +45,8 @@ public static class CompareCli
 
             var catalog = o.Catalog != null ? SettingCatalog.Load(o.Catalog) : SettingCatalog.LoadEmbedded();
             var ignore = LoadIgnore(o.Ignore);
+
+            if (o.Redact != null) return RunRedact(o, stdout);
 
             if (o.SaveBaseline != null)
             {
@@ -81,7 +86,7 @@ public static class CompareCli
                 return m.DifferingRows > 0 ? ExitDifferent : ExitEqual;
             }
 
-            if (o.A == null || o.B == null) throw new ArgumentException("Give --a and --b, --folder, --save-baseline or --search. See --help.");
+            if (o.A == null || o.B == null) throw new ArgumentException("Give --a and --b, --folder, --save-baseline, --search or --redact. See --help.");
             var r = DiffEngine.Compare(ReportDocument.Load(o.A), ReportDocument.Load(o.B), catalog, ignore);
             stdout.WriteLine($"A: {r.NameA}  B: {r.NameB}");
             stdout.WriteLine(r.Summary);
@@ -105,6 +110,34 @@ public static class CompareCli
         return File.Exists(local) ? IgnoreList.Load(local) : IgnoreList.LoadDefault();
     }
 
+    private static int RunRedact(Options o, TextWriter stdout)
+    {
+        var redactor = new ReportRedactor();
+        if (Directory.Exists(o.Redact))
+        {
+            var target = o.Out ?? Path.Combine(o.Redact, "redacted");
+            Directory.CreateDirectory(target);
+            var files = Directory.GetFiles(o.Redact, "*.json")
+                .Where(f => !f.EndsWith(".redacted.json", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+            if (files.Count == 0) throw new ArgumentException($"No *.json files in {o.Redact}.");
+            // One redactor for the whole folder: the same user or tenant gets the same placeholder in every file,
+            // file names are numbered so they don't reveal device names either.
+            for (int i = 0; i < files.Count; i++)
+                redactor.RedactFile(files[i], Path.Combine(target, $"report-{i + 1:000}.redacted.json"));
+            stdout.WriteLine($"Redacted {files.Count} file(s) into {target} ({redactor.ReplacedValues} distinct values replaced).");
+            return ExitEqual;
+        }
+
+        if (!File.Exists(o.Redact)) throw new ArgumentException($"Not found: {o.Redact}");
+        var output = o.Out ?? ReportRedactor.DefaultTarget(o.Redact);
+        if (string.Equals(Path.GetFullPath(output), Path.GetFullPath(o.Redact), StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("--out must differ from the source file.");
+        redactor.RedactFile(o.Redact, output);
+        stdout.WriteLine($"Redacted copy written: {output} ({redactor.ReplacedValues} distinct values replaced). Review it before sharing.");
+        return ExitEqual;
+    }
+
     private static void WriteOut(Options o, string content, TextWriter stdout)
     {
         Exporters.Write(o.Out, content);
@@ -113,7 +146,7 @@ public static class CompareCli
 
     private sealed class Options
     {
-        public string A, B, Folder, Out, Ignore, Catalog, Format, SaveBaseline, Name, Search, Json;
+        public string A, B, Folder, Out, Ignore, Catalog, Format, SaveBaseline, Name, Search, Json, Redact;
         public bool OnlyDiff, Exact, InValues, Help;
 
         public ExportFormat FormatFor(string path) => Format?.ToLowerInvariant() switch
@@ -145,6 +178,7 @@ public static class CompareCli
                     case "--name": o.Name = Next(); break;
                     case "--search": o.Search = Next(); break;
                     case "--json": o.Json = Next(); break;
+                    case "--redact": o.Redact = Next(); break;
                     case "--only-diff": o.OnlyDiff = true; break;
                     case "--exact": o.Exact = true; break;
                     case "--in-values": o.InValues = true; break;
