@@ -13,6 +13,7 @@
     <!-- Offline catalog for friendly names and the default compare ignore list. -->
     <EmbeddedResource Include="..\..\data\settings-catalog.json" LogicalName="settings-catalog.json" />
     <EmbeddedResource Include="..\..\data\compare-ignore.json" LogicalName="compare-ignore.json" />
+    <EmbeddedResource Include="..\..\data\mdm-error-codes.json" LogicalName="mdm-error-codes.json" />
   </ItemGroup>
 
 </Project>
