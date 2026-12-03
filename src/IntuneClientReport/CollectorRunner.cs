@@ -122,12 +122,14 @@ public static class Headless
             return 2;
         }
 
-        Directory.CreateDirectory(o.OutputPath);
-        var logPath = Path.Combine(o.OutputPath, "IntuneClientReport-collect.log");
+        // If --out is unusable, the log falls back to the default folder so the failure is still recorded.
+        var logPath = Path.Combine(CollectOptions.DefaultOutputPath, "IntuneClientReport-collect.log");
         var lines = new List<string> { $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} IntuneClientReport {typeof(Headless).Assembly.GetName().Version} --collect" };
         try
         {
-            var r = CollectorRunner.RunAsync(o, l => { lock (lines) lines.Add(l); }).GetAwaiter().GetResult();
+            Directory.CreateDirectory(o.OutputPath);
+            logPath = Path.Combine(o.OutputPath, "IntuneClientReport-collect.log");
+            var r =CollectorRunner.RunAsync(o, l => { lock (lines) lines.Add(l); }).GetAwaiter().GetResult();
             lines.Add($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} collector exit code {r.ExitCode}");
             TryWrite(Path.Combine(o.OutputPath, "IntuneClientReport-last.txt"),
                 $"JSONPATH={r.JsonPath}\r\nHTMLPATH={r.HtmlPath}\r\nEXITCODE={(r.Succeeded ? 0 : 1)}\r\n");

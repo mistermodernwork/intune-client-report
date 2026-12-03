@@ -43,7 +43,8 @@ public sealed class ReportRedactor
 
     private static readonly Regex EmailPattern = new(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", RegexOptions.Compiled);
     private static readonly Regex SidPattern = new(@"S-1-(5-21|12-1)(-\d+){3,}", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-    private static readonly Regex ProfilePattern = new(@"(?<=\\Users\\)(?!Public\\|Default\\|All Users\\)[^\\/""\s]+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    // Profile folder after \Users\ or /Users/ (Public, Default, All Users and Default User are not personal).
+    private static readonly Regex ProfilePattern = new(@"(?<=[\\/]Users[\\/])(?!(Public|Default|Default User|All Users)([\\/""]|$))[^\\/""\s]+", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex GuidPattern = new(@"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", RegexOptions.Compiled);
 
     private readonly Dictionary<string, string> _map = new(StringComparer.OrdinalIgnoreCase);

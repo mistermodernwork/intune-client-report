@@ -58,6 +58,38 @@ public class RedactionTests
         Assert.Contains("\"EnrollmentType\": 6", output);
     }
 
+    [Theory]
+    [InlineData(@"Log at C:\Users\jane.doe\AppData\Local\Temp\x.log", @"C:\Users\user01\AppData")]
+    [InlineData("Log at C:/Users/jane.doe/AppData/x.log", "C:/Users/user01/AppData")]
+    [InlineData(@"Profile \\fs01\home$\Users\jane.doe\Documents", @"\Users\user01\Documents")]
+    public void Scrub_ReplacesProfileFolder_WithSingleSeparators(string text, string expected)
+    {
+        var s = new ReportRedactor().Scrub(text);
+        Assert.DoesNotContain("jane.doe", s);
+        Assert.Contains(expected, s);
+    }
+
+    [Fact]
+    public void Scrub_KeepsSharedProfileFolders()
+    {
+        var s = new ReportRedactor().Scrub(@"C:\Users\Public\Desktop and C:\Users\Default\NTUSER.DAT");
+        Assert.Equal(@"C:\Users\Public\Desktop and C:\Users\Default\NTUSER.DAT", s);
+    }
+
+    [Fact]
+    public void Redact_SidOnlyInFreeText_IsReplaced()
+    {
+        // No identity property carries these SIDs: only the free-text pattern can catch them.
+        const string json = """
+            { "Errors": [ { "Message": "Policy for S-1-5-21-4444444444-5555555555-6666666666-2201 and Entra user S-1-12-1-1234567890-1234567890-1234567890-1234567890 failed" } ] }
+            """;
+        var output = new ReportRedactor().Redact(json);
+        Assert.DoesNotContain("4444444444", output);
+        Assert.DoesNotContain("1234567890", output);
+        Assert.Contains("S-1-5-21-0-0-0-1001", output);
+        Assert.Contains("S-1-5-21-0-0-0-1002", output);
+    }
+
     [Fact]
     public void Redact_SameInstance_IsConsistentAcrossFiles()
     {
