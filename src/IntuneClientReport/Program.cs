@@ -18,14 +18,15 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         // IntuneClientReport.exe [--json <report.json>] [--search <term>]: open an existing report
         // instead of collecting, optionally with a search term.
-        string json = null, search = null;
+        string json = null, search = null, policies = null;
         for (int i = 0; i < args.Length - 1; i++)
         {
             if (args[i].Equals("--json", StringComparison.OrdinalIgnoreCase)) json = args[i + 1];
             if (args[i].Equals("--search", StringComparison.OrdinalIgnoreCase)) search = args[i + 1];
+            if (args[i].Equals("--policies", StringComparison.OrdinalIgnoreCase)) policies = args[i + 1];
         }
 
-        Application.Run(new MainForm(json, search));
+        Application.Run(new MainForm(json, search, policies));
         return 0;
     }
 }
@@ -43,6 +44,8 @@ public class MainForm : Form
     private readonly Button btnFolder = new() { Text = "Open folder", AutoSize = true, MinimumSize = new Size(90, 30) };
     private readonly Button btnExport = new() { Text = "Export tab CSV", AutoSize = true, MinimumSize = new Size(90, 30), Enabled = false };
     private readonly Button btnRedact = new() { Text = "Save redacted copy…", AutoSize = true, MinimumSize = new Size(90, 30), Enabled = false };
+    private readonly Button btnPolicies = new() { Text = "Policy exports…", AutoSize = true, MinimumSize = new Size(90, 30) };
+    private readonly ToolTip tip = new() { AutoPopDelay = 30000 };
     private readonly CheckBox chkGraph = new() { Text = "Resolve policy names via Graph", AutoSize = true };
     private readonly CheckBox chkDiag = new() { Text = "Include MDMDiagReport", AutoSize = true };
     private readonly NumericUpDown numDays = new() { Minimum = 1, Maximum = 60, Value = 7, Width = 50 };
@@ -55,6 +58,9 @@ public class MainForm : Form
     private readonly System.Windows.Forms.Timer debounce = new() { Interval = 250 };
     private readonly string outDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "IntuneClientReport");
     private readonly SettingCatalog catalog = SettingCatalog.LoadEmbedded();
+    private readonly ErrorCodes errorCodes = ErrorCodes.LoadEmbedded();
+    private PolicyMap policyMap = new();
+    private string policyFolder;
 
     private string htmlPath;
     private string reportPath;
@@ -63,8 +69,11 @@ public class MainForm : Form
     private DataGridView searchGrid;
     private List<SearchResult> searchResults = new();
 
-    public MainForm(string jsonToOpen = null, string searchTerm = null)
+    public MainForm(string jsonToOpen = null, string searchTerm = null, string policies = null)
     {
+        // Policy names without a sign-in: Intune "Export JSON" files in a policies folder next to the EXE.
+        policyFolder = policies ?? PolicyMap.DefaultFolder();
+        if (policyFolder != null) policyMap = PolicyMap.LoadFolder(policyFolder);
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = $"Intune Client Report – {Environment.MachineName}";
@@ -75,7 +84,7 @@ public class MainForm : Form
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8), WrapContents = false };
         top.Controls.AddRange(new Control[]
         {
-            btnRun, btnOpen, btnHtml, btnFolder, btnExport, btnRedact,
+            btnRun, btnOpen, btnHtml, btnFolder, btnExport, btnRedact, btnPolicies,
             new Label { Text = "Event days:", AutoSize = true, Padding = new Padding(10, 8, 0, 0) }, numDays,
             Pad(chkGraph), Pad(chkDiag), Pad(txtFilter),
         });
@@ -97,6 +106,8 @@ public class MainForm : Form
         btnFolder.Click += (_, _) => { Directory.CreateDirectory(outDir); Process.Start("explorer.exe", outDir); };
         btnExport.Click += (_, _) => ExportCsv();
         btnRedact.Click += (_, _) => SaveRedacted();
+        btnPolicies.Click += (_, _) => ChoosePolicyFolder();
+        tip.SetToolTip(btnPolicies, "Folder with Intune policy exports (settings catalog: Export JSON; custom OMA-URI and compliance policies as Graph JSON).\nShows policy names, expected values and conflicts between policies without any sign-in on this device.");
         txtFilter.TextChanged += (_, _) => ApplyFilter();
         tabs.SelectedIndexChanged += (_, _) => ApplyFilter();
         txtSearch.TextChanged += (_, _) => { debounce.Stop(); debounce.Start(); };
@@ -172,6 +183,22 @@ public class MainForm : Form
         }
     }
 
+    private void ChoosePolicyFolder()
+    {
+        using var dlg = new FolderBrowserDialog
+        {
+            Description = "Folder with Intune policy exports (*.json): settings catalog \"Export JSON\", custom OMA-URI or compliance policies",
+            UseDescriptionForTitle = true,
+            InitialDirectory = policyFolder ?? AppContext.BaseDirectory,
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        policyFolder = dlg.SelectedPath;
+        policyMap = PolicyMap.LoadFolder(policyFolder);
+        AppendLog($"Policy exports: {policyMap.Summary} ({policyFolder})");
+        if (reportPath != null) LoadReport(reportPath);
+        else lblStatus.Text = $"Policy map: {policyMap.Summary}";
+    }
+
     private void OpenJson()
     {
         using var dlg = new OpenFileDialog { Filter = "Report JSON|*.json|All files|*.*", InitialDirectory = Directory.Exists(outDir) ? outDir : "" };
@@ -198,6 +225,8 @@ public class MainForm : Form
 
         reportPath = path;
         btnRedact.Enabled = true;
+        int named = policyMap.Annotate(report);
+        foreach (var w in policyMap.Warnings) AppendLog("Policy exports: " + w);
         index = new SettingSearchIndex(report, catalog);
         tabs.TabPages.Clear();
 
@@ -223,7 +252,8 @@ public class MainForm : Form
         tabs.SelectedIndex = tabs.TabPages.Count > 1 ? 1 : 0;
         btnExport.Enabled = true;
         Text = $"Intune Client Report – {report.DeviceName}";
-        lblStatus.Text = $"{report.DeviceName} · {index.Count} rows · {path} · catalog: {catalog.Settings.Count} settings";
+        lblStatus.Text = $"{report.DeviceName} · {index.Count} rows · {path} · catalog: {catalog.Settings.Count} settings · policy map: "
+            + (policyMap.IsEmpty ? "none (Policy exports… for policy names)" : $"{policyMap.Summary}, {named} rows named");
         RunSearch();
     }
 
@@ -266,6 +296,10 @@ public class MainForm : Form
         var page = tabs.TabPages.Cast<TabPage>().FirstOrDefault(p => (string)p.Tag == SearchKey);
         if (page != null) page.Text = term.Length == 0 ? "🔎 Search results" : $"🔎 Search results ({searchResults.Count})";
         lblSearch.Text = term.Length == 0 ? "" : $"{searchResults.Count} hit(s) in {sw.Elapsed.TotalMilliseconds:0} ms – double-click jumps to the row";
+        // An error code (0x87D101F4, -2016345612, SyncML 500 …) is explained next to the hits.
+        var code = term.Length >= 3 ? errorCodes.Explain(term) : null;
+        if (code != null) lblSearch.Text += $"   |   {(code.Code < 1000 ? $"SyncML {code.SyncMLStatus}" : code.Hex)}: {code.Reason}";
+        tip.SetToolTip(lblSearch, code?.ToString() ?? "");
         if (term.Length > 0 && page != null) tabs.SelectedTab = page;
     }
 
@@ -316,6 +350,8 @@ public class MainForm : Form
         }
     }
 
+    private static int N(string s) => int.TryParse(s, out var n) ? n : 0;
+
     private static void Colorize(DataGridView g, string key)
     {
         foreach (DataGridViewRow row in g.Rows)
@@ -325,7 +361,10 @@ public class MainForm : Form
             if (key == Sections.Issues) c = Cell("Severity") switch { "High" => Color.MistyRose, "Medium" => Color.LemonChiffon, _ => null };
             else if (key == Sections.Conflicts) c = Color.LemonChiffon;
             else if (key == Sections.AppliedPolicies) c = Cell("State") switch { "Conflict" => Color.LemonChiffon, "Error" => Color.MistyRose, _ => null };
-            else if (key == Sections.Errors && Cell("Level") is "Error" or "Critical") c = Color.MistyRose;
+            else if (key == Sections.Errors) c = Cell("Level") is "Warning" or "Warnung" ? Color.LemonChiffon : Color.MistyRose;
+            else if (key == Sections.Compliance) c = Cell("State") switch { "Error" => Color.MistyRose, "Warning" => Color.LemonChiffon, _ => Cell("Met") == "False" ? Color.LemonChiffon : null };
+            else if (key == Sections.PolicyMap) c = N(Cell("Errors")) > 0 ? Color.MistyRose
+                : N(Cell("Conflicts")) + N(Cell("Missing")) + N(Cell("Different")) > 0 ? Color.LemonChiffon : Color.Honeydew;
             else if (key == Sections.Win32Apps && Cell("Result") == "Error") c = Color.MistyRose;
             else if (key == Sections.Scripts && Cell("Result") is "Failed" or "Error") c = Color.MistyRose;
             else if (key == Sections.GraphPolicyStates && Cell("State") is "error" or "conflict") c = Color.MistyRose;

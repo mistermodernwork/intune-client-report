@@ -12,8 +12,11 @@ public static class Sections
     public const string Issues = "Issues";
     public const string Conflicts = "Conflicts";
     public const string AppliedPolicies = "AppliedPolicies";
+    /// <summary>Computed locally from Intune policy exports (policies folder); not written by the collector.</summary>
+    public const string PolicyMap = "PolicyMap";
     public const string GraphPolicyStates = "GraphPolicyStates";
     public const string Errors = "Errors";
+    public const string Compliance = "Compliance";
     public const string Win32Apps = "Win32Apps";
     public const string Scripts = "Scripts";
     public const string EntraJoin = "EntraJoin";
@@ -26,8 +29,10 @@ public static class Sections
         new SectionInfo(Issues, "Issues", true),
         new SectionInfo(Conflicts, "Conflicts", true),
         new SectionInfo(AppliedPolicies, "Applied Policies", true),
+        new SectionInfo(PolicyMap, "Policies (local)", true),
         new SectionInfo(GraphPolicyStates, "Intune Policies (Graph)", true),
         new SectionInfo(Errors, "Errors", true),
+        new SectionInfo(Compliance, "Compliance", true),
         new SectionInfo(Win32Apps, "Win32 Apps", true),
         new SectionInfo(Scripts, "Scripts", true),
         new SectionInfo(EntraJoin, "Entra ID", false),

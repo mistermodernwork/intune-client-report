@@ -152,11 +152,16 @@ public sealed class MainForm : Form
         if (dlg.ShowDialog(this) == DialogResult.OK) LoadFolder(dlg.SelectedPath);
     }
 
+    // Policy names and conflicts without a sign-in: Intune policy exports in a policies folder next to the EXE.
+    private readonly PolicyMap policyMap = PolicyMap.LoadFolder(PolicyMap.DefaultFolder());
+
     private ReportDocument TryLoad(string path)
     {
         try
         {
-            return ReportDocument.Load(path);
+            var doc = ReportDocument.Load(path);
+            policyMap.Annotate(doc);
+            return doc;
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidDataException or UnauthorizedAccessException)
         {
@@ -315,13 +320,16 @@ public sealed class MainForm : Form
         using (var f = File.Create(ps1)) s.CopyTo(f);
         using (var s = SettingCatalog.OpenEmbeddedStream())
         using (var f = File.Create(cat)) s?.CopyTo(f);
+        string codes = Path.Combine(work, "mdm-error-codes.json");
+        using (var s = ErrorCodes.OpenEmbeddedStream())
+        using (var f = File.Create(codes)) s?.CopyTo(f);
 
         btnLive.Enabled = false;
         lblStatus.Text = "Collecting on this device…";
         try
         {
             var psi = new ProcessStartInfo("powershell.exe",
-                $"-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\" -OutputPath \"{outDir}\" -CatalogPath \"{cat}\" -NoOpen")
+                $"-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\" -OutputPath \"{outDir}\" -CatalogPath \"{cat}\" -ErrorCodesPath \"{codes}\" -NoOpen")
             {
                 UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
             };

@@ -63,7 +63,7 @@ public static class SearchMatcher
 /// </summary>
 public sealed class SettingSearchIndex
 {
-    private static readonly string[] NameColumns = { "Setting", "PolicyName", "AppId", "PolicyId", "ProviderID", "Issue", "Message", "Type" };
+    private static readonly string[] NameColumns = { "Setting", "Check", "Policy", "PolicyName", "AppId", "PolicyId", "ProviderID", "Issue", "Message", "Type" };
     private static readonly string[] ValueColumns = { "Value", "Result", "State", "Level", "Severity", "Detail", "EnforcementState" };
     private static readonly string[] SourceColumns = { "Sources", "Source", "Provider", "Log" };
 
@@ -157,13 +157,15 @@ public sealed class SettingSearchIndex
         cat = policyRow && (section.Key == Sections.AppliedPolicies || section.Key == Sections.Conflicts)
             ? catalog.Find(scope, area, set) : null;
 
-        string displayName = FirstNonEmpty(row["FriendlyName"], row["DisplayName"], cat?.DisplayName);
+        string displayName = FirstNonEmpty(row["FriendlyName"], row["DisplayName"], row["Name"], cat?.DisplayName);
         string cspPath = row["CspPath"].Length > 0 ? row["CspPath"]
             : section.Key == Sections.AppliedPolicies && policyRow ? $"./{scope}/Vendor/MSFT/Policy/Config/{area}/{set}" : "";
         string leaf = setting.Contains('/') ? setting[(setting.LastIndexOf('/') + 1)..] : setting;
         string source = First(row, SourceColumns);
 
+        // Policy names (report, Graph or local policy exports) are searchable too: "WIN - Device Restrictions" lists its settings.
         var names = new List<string> { setting, leaf, displayName, displayName.Replace(" ", ""), cspPath };
+        names.AddRange(row["PolicyName"].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         if (cat != null) names.AddRange(cat.Keywords);
 
         return new Entry
@@ -186,6 +188,8 @@ public sealed class SettingSearchIndex
         };
     }
 
+    private static int CountCell(ReportRow row, string column) => int.TryParse(row[column], out var n) ? n : 0;
+
     /// <summary>State rules per section (OK / Conflict / Error / Warning).</summary>
     public static string StateOf(string sectionKey, ReportRow row, string areaSetting, ISet<string> conflicts)
     {
@@ -198,6 +202,13 @@ public sealed class SettingSearchIndex
                 return RowState.Conflict;
             case Sections.Errors:
                 return RowState.Error;
+            case Sections.Compliance:
+                return row["State"].Length > 0 ? row["State"] : row["Met"] == "False" ? RowState.Warning : RowState.Ok;   // not met, no policy export says it is required
+            case Sections.PolicyMap:
+                return CountCell(row, "Errors") > 0 ? RowState.Error
+                    : CountCell(row, "Conflicts") > 0 ? RowState.Conflict
+                    : CountCell(row, "Missing") > 0 || CountCell(row, "Different") > 0 ? RowState.Warning
+                    : RowState.Ok;
             case Sections.GraphPolicyStates:
                 return row["State"].ToLowerInvariant() switch { "error" => RowState.Error, "conflict" => RowState.Conflict, _ => RowState.Ok };
             case Sections.Win32Apps:
