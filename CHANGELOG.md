@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Collector: `AppliedPolicies` now has `Scope` (Device/User, reads `PolicyManager\current\<UserSID>`), `CspPath`, `FriendlyName`, `Description` (from the catalog, `-CatalogPath`), `PolicyName` (with `-ResolveWithGraph`, matched on catalog id or setting name) and `State` (OK/Conflict/Error).
 - Report GUI: search bar (search-as-you-type, 250 ms debounce) over all sections with a **Search results** tab (Tab · DisplayName · Setting · Value · Source · PolicyName · State), "Exact match" and "Search in values" toggles, grey "exists, not configured" rows; double-click jumps to the row in its tab.
 - Report GUI: **Open JSON…** and `IntuneClientReport.exe --json <file> [--search <term>]` to view a report from another device.
+- Compare engine in the shared library: A↔B diff (key = Scope + Area + Setting, case-insensitive) with status Equal / Different / Only in A / Only in B / Conflict in A/B, plus Win32 apps (result and error code), scripts, enrollments, Graph policy states, Entra join/PRT, co-management, hardware/BIOS/OS build, Defender and BitLocker; N-device matrix.
+- Configurable ignore list `data/compare-ignore.json` (device identities, timestamps, sync times; wildcards), built in or next to the EXE.
+- Exports: HTML diff report, CSV and Markdown for A↔B and the N-device matrix; baseline writer ("Save as baseline") without device identities.
+- Compare CLI: `--a/--b`, `--folder`, `--out` (html/csv/md), `--only-diff`, `--save-baseline`, `--search`; exit code 0 = equal, 1 = differences, 2 = error.
+- Third anonymized sample `PC-DEMO03`; tests for diff counts, keys, ignore list, matrix, baseline round trip, exports and CLI exit codes.
 ### Changed
 - `Get-IntuneClientReport.ps1`: PSScriptAnalyzer clean (`Get-RegValues` renamed to `Get-RegValueList`, no empty catch block).
 - `build.cmd` builds both EXEs into `publish\` (`build.cmd nopause` for unattended use).

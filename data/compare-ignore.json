@@ -1,0 +1,22 @@
+{
+  "description": "Names (property, setting or column) that Intune Policy Compare ignores: volatile values and device identities. Wildcards * and ? are allowed. Put an edited copy next to IntunePolicyCompare.exe or pass --ignore <file>.",
+  "ignore": [
+    "ComputerName",
+    "SerialNumber",
+    "DeviceId",
+    "EnrollmentId",
+    "UPN",
+    "User",
+    "LastBoot",
+    "LastSeen",
+    "LastExecution",
+    "LastMdmSync",
+    "SystemDiskFree",
+    "DefenderSigAge",
+    "AzureAdPrtUpdateTime",
+    "Note",
+    "*LastWrite*",
+    "*Timestamp*",
+    "*SyncTime*"
+  ]
+}
