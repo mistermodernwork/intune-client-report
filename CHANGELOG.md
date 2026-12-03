@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Anonymized sample reports (`tests/samples/`, `PC-DEMO01`/`PC-DEMO02`, `contoso.com`).
 - GitHub Actions: `build.yml` (build, test, publish smoke test, PSScriptAnalyzer on `scripts/` and `tools/`) and `release.yml` (on tag `v*`: both EXEs plus SHA256 hashes attached to the GitHub release, notes taken from this file).
 - `global.json`, `Directory.Build.props` (central version and author), `.gitattributes`, `PSScriptAnalyzerSettings.psd1`.
-
+- Offline settings catalog `data/settings-catalog.json` (seed: 49 common Policy CSP settings), embedded in the EXEs; maps PolicyManager Area/Setting to Settings Catalog display names via `baseUri`/`offsetUri`, falls back to a unique setting name.
+- Global setting search engine in the shared library: technical CSP name, display name, CSP path or catalog keyword, case-insensitive substring or exact match, optional search in values; reports OK/Conflict/Error/Warning per row and lists catalog settings that are not configured on the device.
 ### Changed
 - `Get-IntuneClientReport.ps1`: PSScriptAnalyzer clean (`Get-RegValues` renamed to `Get-RegValueList`, no empty catch block).
 - `build.cmd` builds both EXEs into `publish\` (`build.cmd nopause` for unattended use).

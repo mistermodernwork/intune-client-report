@@ -1,0 +1,533 @@
+{
+ "source": "seed: a subset of the Intune Settings Catalog (Policy CSP). Run tools/Update-SettingCatalog.ps1 to replace it with the full catalog.",
+ "generated": "2026-12-03",
+ "count": 49,
+ "settings": [
+  {
+   "id": "device_vendor_msft_policy_config_authentication_enablewebsignin",
+   "name": "EnableWebSignIn",
+   "displayName": "Enable Web Sign In",
+   "description": "Enables Web Credential Provider for sign-in.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Authentication/EnableWebSignIn",
+   "keywords": []
+  },
+  {
+   "id": "device_vendor_msft_policy_config_bluetooth_allowdiscoverablemode",
+   "name": "AllowDiscoverableMode",
+   "displayName": "Allow Discoverable Mode",
+   "description": "Specifies whether other Bluetooth devices can discover this device.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Bluetooth/AllowDiscoverableMode",
+   "keywords": [
+    "Bluetooth"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_browser_allowsmartscreen",
+   "name": "AllowSmartScreen",
+   "displayName": "Allow Smart Screen",
+   "description": "Configures whether Microsoft Defender SmartScreen is turned on.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Browser/AllowSmartScreen",
+   "keywords": [
+    "SmartScreen"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_camera_allowcamera",
+   "name": "AllowCamera",
+   "displayName": "Allow Camera",
+   "description": "Disables or enables the camera.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Camera/AllowCamera",
+   "keywords": [
+    "Webcam"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_connectivity_allowbluetooth",
+   "name": "AllowBluetooth",
+   "displayName": "Allow Bluetooth",
+   "description": "Allows the user to enable Bluetooth or restricts access.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Connectivity/AllowBluetooth",
+   "keywords": [
+    "Bluetooth"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_connectivity_allowusbconnection",
+   "name": "AllowUSBConnection",
+   "displayName": "Allow USB Connection",
+   "description": "Enables USB connection between the device and a computer to sync files.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Connectivity/AllowUSBConnection",
+   "keywords": [
+    "USB"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_controlpolicyconflict_mdmwinsovergp",
+   "name": "MDMWinsOverGP",
+   "displayName": "MDM Wins Over GP",
+   "description": "If set, an MDM policy wins over the same Group Policy setting.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/ControlPolicyConflict/MDMWinsOverGP",
+   "keywords": [
+    "Group Policy conflict",
+    "GPO"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_defender_allowbehaviormonitoring",
+   "name": "AllowBehaviorMonitoring",
+   "displayName": "Allow Behavior Monitoring",
+   "description": "Allows or disallows Windows Defender Behavior Monitoring functionality.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Defender/AllowBehaviorMonitoring",
+   "keywords": [
+    "Antivirus"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_defender_allowcloudprotection",
+   "name": "AllowCloudProtection",
+   "displayName": "Allow Cloud Protection",
+   "description": "Allows Windows Defender to send information about threats to Microsoft (cloud-delivered protection).",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Defender/AllowCloudProtection",
+   "keywords": [
+    "Antivirus",
+    "MAPS"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_defender_allowrealtimemonitoring",
+   "name": "AllowRealtimeMonitoring",
+   "displayName": "Allow Realtime Monitoring",
+   "description": "Allows or disallows Windows Defender Realtime Monitoring functionality.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Defender/AllowRealtimeMonitoring",
+   "keywords": [
+    "Antivirus",
+    "Real-time protection"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_defender_attacksurfacereductionrules",
+   "name": "AttackSurfaceReductionRules",
+   "displayName": "Attack Surface Reduction Rules",
+   "description": "Configures the state of each attack surface reduction rule.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Defender/AttackSurfaceReductionRules",
+   "keywords": [
+    "ASR"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_defender_cloudblocklevel",
+   "name": "CloudBlockLevel",
+   "displayName": "Cloud Block Level",
+   "description": "Determines how aggressive Microsoft Defender Antivirus is in blocking and scanning suspicious files.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Defender/CloudBlockLevel",
+   "keywords": [
+    "Antivirus"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_defender_enablenetworkprotection",
+   "name": "EnableNetworkProtection",
+   "displayName": "Enable Network Protection",
+   "description": "Prevents users and apps from accessing dangerous websites.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Defender/EnableNetworkProtection",
+   "keywords": [
+    "Antivirus"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_defender_puaprotection",
+   "name": "PUAProtection",
+   "displayName": "PUA Protection",
+   "description": "Specifies the level of detection for potentially unwanted applications.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Defender/PUAProtection",
+   "keywords": [
+    "Potentially unwanted applications",
+    "Antivirus"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_defender_submitsamplesconsent",
+   "name": "SubmitSamplesConsent",
+   "displayName": "Submit Samples Consent",
+   "description": "Checks for the user consent level to send data to Microsoft.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Defender/SubmitSamplesConsent",
+   "keywords": [
+    "Antivirus"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_deliveryoptimization_dodownloadmode",
+   "name": "DODownloadMode",
+   "displayName": "DO Download Mode",
+   "description": "Specifies the download method that Delivery Optimization can use.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/DeliveryOptimization/DODownloadMode",
+   "keywords": [
+    "Delivery Optimization download mode"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_deviceguard_enablevirtualizationbasedsecurity",
+   "name": "EnableVirtualizationBasedSecurity",
+   "displayName": "Enable Virtualization Based Security",
+   "description": "Turns on virtualization based security (VBS) at the next reboot.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/DeviceGuard/EnableVirtualizationBasedSecurity",
+   "keywords": [
+    "VBS"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_deviceguard_lsacfgflags",
+   "name": "LsaCfgFlags",
+   "displayName": "Credential Guard",
+   "description": "Turns on Credential Guard with or without UEFI lock.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/DeviceGuard/LsaCfgFlags",
+   "keywords": [
+    "LSA"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_devicelock_devicepasswordenabled",
+   "name": "DevicePasswordEnabled",
+   "displayName": "Device Password Enabled",
+   "description": "Specifies whether device lock is enabled.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/DeviceLock/DevicePasswordEnabled",
+   "keywords": [
+    "Password"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_devicelock_maxinactivitytimedevicelock",
+   "name": "MaxInactivityTimeDeviceLock",
+   "displayName": "Max Inactivity Time Device Lock",
+   "description": "Maximum minutes of inactivity before the device locks.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/DeviceLock/MaxInactivityTimeDeviceLock",
+   "keywords": [
+    "Screen lock",
+    "Password"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_devicelock_mindevicepasswordlength",
+   "name": "MinDevicePasswordLength",
+   "displayName": "Min Device Password Length",
+   "description": "Specifies the minimum number of characters required in the PIN or password.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/DeviceLock/MinDevicePasswordLength",
+   "keywords": [
+    "Password"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_experience_allowcortana",
+   "name": "AllowCortana",
+   "displayName": "Allow Cortana",
+   "description": "Specifies whether Cortana is allowed on the device.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Experience/AllowCortana",
+   "keywords": []
+  },
+  {
+   "id": "device_vendor_msft_policy_config_experience_allowwindowsconsumerfeatures",
+   "name": "AllowWindowsConsumerFeatures",
+   "displayName": "Allow Windows Consumer Features",
+   "description": "Turns on experiences that are typically for consumers only, such as suggested apps.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Experience/AllowWindowsConsumerFeatures",
+   "keywords": []
+  },
+  {
+   "id": "device_vendor_msft_policy_config_kerberos_cloudkerberosticketretrievalenabled",
+   "name": "CloudKerberosTicketRetrievalEnabled",
+   "displayName": "Cloud Kerberos Ticket Retrieval Enabled",
+   "description": "Allows retrieving the cloud Kerberos ticket during sign-in.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Kerberos/CloudKerberosTicketRetrievalEnabled",
+   "keywords": [
+    "Windows Hello for Business"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_lanmanworkstation_enableinsecureguestlogons",
+   "name": "EnableInsecureGuestLogons",
+   "displayName": "Enable Insecure Guest Logons",
+   "description": "Determines if the SMB client allows insecure guest logons to an SMB server.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/LanmanWorkstation/EnableInsecureGuestLogons",
+   "keywords": [
+    "SMB"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_localpoliciessecurityoptions_interactivelogon_machineinactivitylimit",
+   "name": "InteractiveLogon_MachineInactivityLimit",
+   "displayName": "Interactive Logon Machine Inactivity Limit",
+   "description": "Windows notices inactivity of a logon session and locks the screen after this many seconds.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/LocalPoliciesSecurityOptions/InteractiveLogon_MachineInactivityLimit",
+   "keywords": [
+    "Screen lock"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_localpoliciessecurityoptions_useraccountcontrol_behavioroftheelevationpromptforadministrators",
+   "name": "UserAccountControl_BehaviorOfTheElevationPromptForAdministrators",
+   "displayName": "User Account Control Behavior Of The Elevation Prompt For Administrators",
+   "description": "Controls the behavior of the elevation prompt for administrators.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/LocalPoliciesSecurityOptions/UserAccountControl_BehaviorOfTheElevationPromptForAdministrators",
+   "keywords": [
+    "UAC"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_power_standbytimeoutonbattery",
+   "name": "StandbyTimeoutOnBattery",
+   "displayName": "Standby Timeout On Battery",
+   "description": "Idle time in seconds before Windows transitions to sleep on battery.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Power/StandbyTimeoutOnBattery",
+   "keywords": [
+    "Sleep"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_privacy_letappsaccesscamera",
+   "name": "LetAppsAccessCamera",
+   "displayName": "Let Apps Access Camera",
+   "description": "Specifies whether Windows apps can access the camera.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Privacy/LetAppsAccessCamera",
+   "keywords": [
+    "Webcam"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_privacy_letappsaccesslocation",
+   "name": "LetAppsAccessLocation",
+   "displayName": "Let Apps Access Location",
+   "description": "Specifies whether Windows apps can access location.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Privacy/LetAppsAccessLocation",
+   "keywords": []
+  },
+  {
+   "id": "device_vendor_msft_policy_config_smartscreen_enablesmartscreeninshell",
+   "name": "EnableSmartScreenInShell",
+   "displayName": "Enable Smart Screen In Shell",
+   "description": "Configures Microsoft Defender SmartScreen in Windows.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/SmartScreen/EnableSmartScreenInShell",
+   "keywords": [
+    "SmartScreen"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_start_hideshutdown",
+   "name": "HideShutDown",
+   "displayName": "Hide Shut Down",
+   "description": "Hides Shut down and Update and shut down in the Power button.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Start/HideShutDown",
+   "keywords": []
+  },
+  {
+   "id": "device_vendor_msft_policy_config_storage_removablediskdenywriteaccess",
+   "name": "RemovableDiskDenyWriteAccess",
+   "displayName": "Removable Disk Deny Write Access",
+   "description": "Denies write access to removable disks.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Storage/RemovableDiskDenyWriteAccess",
+   "keywords": [
+    "USB"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_system_allowtelemetry",
+   "name": "AllowTelemetry",
+   "displayName": "Allow Telemetry",
+   "description": "Configures the level of diagnostic data sent to Microsoft.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/System/AllowTelemetry",
+   "keywords": [
+    "Diagnostic data"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_update_activehoursend",
+   "name": "ActiveHoursEnd",
+   "displayName": "Active Hours End",
+   "description": "End of active hours; no automatic restarts during active hours.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Update/ActiveHoursEnd",
+   "keywords": []
+  },
+  {
+   "id": "device_vendor_msft_policy_config_update_activehoursstart",
+   "name": "ActiveHoursStart",
+   "displayName": "Active Hours Start",
+   "description": "Start of active hours; no automatic restarts during active hours.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Update/ActiveHoursStart",
+   "keywords": []
+  },
+  {
+   "id": "device_vendor_msft_policy_config_update_allowautoupdate",
+   "name": "AllowAutoUpdate",
+   "displayName": "Allow Auto Update",
+   "description": "Enables the IT admin to manage automatic update behavior.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Update/AllowAutoUpdate",
+   "keywords": [
+    "Automatic update behavior"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_update_branchreadinesslevel",
+   "name": "BranchReadinessLevel",
+   "displayName": "Branch Readiness Level",
+   "description": "Selects which builds and feature updates are received.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Update/BranchReadinessLevel",
+   "keywords": [
+    "Servicing channel"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_update_configuredeadlineforfeatureupdates",
+   "name": "ConfigureDeadlineForFeatureUpdates",
+   "displayName": "Configure Deadline For Feature Updates",
+   "description": "Days before feature updates are installed automatically.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Update/ConfigureDeadlineForFeatureUpdates",
+   "keywords": [
+    "Deadline for feature updates"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_update_configuredeadlineforqualityupdates",
+   "name": "ConfigureDeadlineForQualityUpdates",
+   "displayName": "Configure Deadline For Quality Updates",
+   "description": "Days before quality updates are installed automatically.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Update/ConfigureDeadlineForQualityUpdates",
+   "keywords": [
+    "Deadline for quality updates"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_update_configuredeadlinegraceperiod",
+   "name": "ConfigureDeadlineGracePeriod",
+   "displayName": "Configure Deadline Grace Period",
+   "description": "Minimum days before an automatic restart after the deadline.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Update/ConfigureDeadlineGracePeriod",
+   "keywords": [
+    "Grace period"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_update_deferfeatureupdatesperiodindays",
+   "name": "DeferFeatureUpdatesPeriodInDays",
+   "displayName": "Defer Feature Updates Period (Days)",
+   "description": "Defers feature updates for this many days.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Update/DeferFeatureUpdatesPeriodInDays",
+   "keywords": [
+    "Feature update deferral period (days)",
+    "Windows Update for Business"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_update_deferqualityupdatesperiodindays",
+   "name": "DeferQualityUpdatesPeriodInDays",
+   "displayName": "Defer Quality Updates Period (Days)",
+   "description": "Defers quality updates for this many days.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Update/DeferQualityUpdatesPeriodInDays",
+   "keywords": [
+    "Quality update deferral period (days)",
+    "Windows Update for Business"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_update_excludewudriversinqualityupdate",
+   "name": "ExcludeWUDriversInQualityUpdate",
+   "displayName": "Exclude WU Drivers In Quality Update",
+   "description": "Excludes Windows Update drivers during quality updates.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Update/ExcludeWUDriversInQualityUpdate",
+   "keywords": [
+    "Drivers"
+   ]
+  },
+  {
+   "id": "device_vendor_msft_policy_config_update_pausefeatureupdates",
+   "name": "PauseFeatureUpdates",
+   "displayName": "Pause Feature Updates",
+   "description": "Pauses feature updates.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Update/PauseFeatureUpdates",
+   "keywords": []
+  },
+  {
+   "id": "device_vendor_msft_policy_config_update_pausequalityupdates",
+   "name": "PauseQualityUpdates",
+   "displayName": "Pause Quality Updates",
+   "description": "Pauses quality updates.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Update/PauseQualityUpdates",
+   "keywords": []
+  },
+  {
+   "id": "device_vendor_msft_policy_config_windowslogon_hidefastuserswitching",
+   "name": "HideFastUserSwitching",
+   "displayName": "Hide Fast User Switching",
+   "description": "Hides the Switch account button on the sign-in screen, Start and Task Manager.",
+   "baseUri": "./Device/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/WindowsLogon/HideFastUserSwitching",
+   "keywords": []
+  },
+  {
+   "id": "user_vendor_msft_policy_config_experience_allowthirdpartysuggestionsinwindowsspotlight",
+   "name": "AllowThirdPartySuggestionsInWindowsSpotlight",
+   "displayName": "Allow Third Party Suggestions In Windows Spotlight",
+   "description": "Specifies whether to allow app and content suggestions from third-party publishers in Windows spotlight.",
+   "baseUri": "./User/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Experience/AllowThirdPartySuggestionsInWindowsSpotlight",
+   "keywords": [
+    "Spotlight"
+   ]
+  },
+  {
+   "id": "user_vendor_msft_policy_config_experience_allowwindowsspotlight",
+   "name": "AllowWindowsSpotlight",
+   "displayName": "Allow Windows Spotlight",
+   "description": "Specifies whether to turn off all Windows spotlight features at once.",
+   "baseUri": "./User/Vendor/MSFT/Policy",
+   "offsetUri": "/Config/Experience/AllowWindowsSpotlight",
+   "keywords": [
+    "Spotlight"
+   ]
+  }
+ ]
+}

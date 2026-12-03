@@ -9,4 +9,9 @@
     <RootNamespace>IntuneTools.Shared</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Offline catalog for friendly names and the default compare ignore list. -->
+    <EmbeddedResource Include="..\..\data\settings-catalog.json" LogicalName="settings-catalog.json" />
+  </ItemGroup>
+
 </Project>
