@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Exports: HTML diff report, CSV and Markdown for A↔B and the N-device matrix; baseline writer ("Save as baseline") without device identities.
 - Compare CLI: `--a/--b`, `--folder`, `--out` (html/csv/md), `--only-diff`, `--save-baseline`, `--search`; exit code 0 = equal, 1 = differences, 2 = error.
 - Third anonymized sample `PC-DEMO03`; tests for diff counts, keys, ignore list, matrix, baseline round trip, exports and CLI exit codes.
+- **Intune Policy Compare** (`IntunePolicyCompare.exe`, portable, no admin): load A/B by drag & drop or file dialog (or a folder for N devices), summary cards, colored grid (Category · DisplayName · Setting · Value A · Value B · Source A · Source B · Status), "Differences only", the same setting search as the report, export to HTML/CSV/Markdown, "Save A as baseline", live mode "This device" (runs the collector elevated and loads it as B).
 ### Changed
 - `Get-IntuneClientReport.ps1`: PSScriptAnalyzer clean (`Get-RegValues` renamed to `Get-RegValueList`, no empty catch block).
 - `build.cmd` builds both EXEs into `publish\` (`build.cmd nopause` for unattended use).
@@ -33,3 +34,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Get-IntuneClientReport.ps1` is saved as UTF-8 with BOM so Windows PowerShell 5.1 reads non-ASCII text correctly.
 - Collector: dates are written as `yyyy-MM-dd HH:mm:ss` text and list sections always as JSON arrays, so Windows PowerShell 5.1 and PowerShell 7 read reports the same way.
 - Report GUI scales with the display DPI (auto-sized buttons and bars).
+- Both GUIs open at 90 % of the screen working area.

@@ -18,6 +18,10 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Live mode ("Compare with this device") runs the collector. -->
+    <EmbeddedResource Include="..\..\scripts\Get-IntuneClientReport.ps1" LogicalName="Report.ps1" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Shared\IntuneTools.Shared.csproj" />
   </ItemGroup>
 </Project>

@@ -62,7 +62,8 @@ public class MainForm : Form
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         Text = $"Intune Client Report – {Environment.MachineName}";
-        Width = 1350; Height = 860; StartPosition = FormStartPosition.CenterScreen;
+        var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1600, 900);
+        Width = Math.Min(1800, area.Width * 9 / 10); Height = Math.Min(1000, area.Height * 9 / 10); StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9);
 
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8), WrapContents = false };
