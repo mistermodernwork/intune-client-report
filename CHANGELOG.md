@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- `IntuneTools.sln` with `src/IntuneClientReport`, `src/IntunePolicyCompare` (skeleton), shared library `src/Shared` and xUnit tests in `tests/`.
+- Shared report model: loads report JSON into sections, wraps single-entry lists written by Windows PowerShell, normalizes legacy `\/Date()\/` values.
+- Anonymized sample reports (`tests/samples/`, `PC-DEMO01`/`PC-DEMO02`, `contoso.com`).
+- GitHub Actions: `build.yml` (build, test, publish smoke test, PSScriptAnalyzer on `scripts/` and `tools/`) and `release.yml` (on tag `v*`: both EXEs plus SHA256 hashes attached to the GitHub release, notes taken from this file).
+- `global.json`, `Directory.Build.props` (central version and author), `.gitattributes`, `PSScriptAnalyzerSettings.psd1`.
+
+### Changed
+- `Get-IntuneClientReport.ps1`: PSScriptAnalyzer clean (`Get-RegValues` renamed to `Get-RegValueList`, no empty catch block).
+- `build.cmd` builds both EXEs into `publish\` (`build.cmd nopause` for unattended use).
+- Author is MisterModernWork.
+- High-DPI mode is set in the project file instead of the manifest (WFAC010).
+- `Get-IntuneClientReport.ps1` is saved as UTF-8 with BOM so Windows PowerShell 5.1 reads non-ASCII text correctly.

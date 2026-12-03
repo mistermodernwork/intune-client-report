@@ -34,7 +34,7 @@ The collector also runs standalone:
 - [ ] GitHub Actions release builds
 
 ## Author
-Suhsmi Suresh · [Mister Modern Work](https://github.com/mistermodernwork)
+MisterModernWork · [Mister Modern Work](https://github.com/mistermodernwork)
 
 ## License
 MIT

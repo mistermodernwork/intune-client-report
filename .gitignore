@@ -26,3 +26,6 @@ _handoff.md
 AGENTS.md
 .cursor/
 .github/copilot-instructions.md
+
+# SDK pin is not device data
+!global.json

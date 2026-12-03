@@ -4,21 +4,22 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>disable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>IntuneClientReport</AssemblyName>
     <RootNamespace>IntuneClientReport</RootNamespace>
-    <Version>1.0.0</Version>
-    <Authors>Suhsmi Suresh</Authors>
+    <Product>Intune Client Report</Product>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- Portable single EXE, no .NET install needed on the client -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\scripts\Get-IntuneClientReport.ps1" LogicalName="Report.ps1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shared\IntuneTools.Shared.csproj" />
   </ItemGroup>
 </Project>

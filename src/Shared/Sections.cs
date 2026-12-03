@@ -1,0 +1,41 @@
+namespace IntuneTools.Shared;
+
+/// <summary>A top-level section of a report JSON.</summary>
+/// <param name="Key">Property name in the JSON.</param>
+/// <param name="Title">Display title (tab, search category).</param>
+/// <param name="IsArray">True when the section is a list of rows; false for a single object (property/value).</param>
+public sealed record SectionInfo(string Key, string Title, bool IsArray);
+
+/// <summary>Known report sections in display order. tools/Find-IntuneSetting.ps1 keeps the same list.</summary>
+public static class Sections
+{
+    public const string Issues = "Issues";
+    public const string Conflicts = "Conflicts";
+    public const string AppliedPolicies = "AppliedPolicies";
+    public const string GraphPolicyStates = "GraphPolicyStates";
+    public const string Errors = "Errors";
+    public const string Win32Apps = "Win32Apps";
+    public const string Scripts = "Scripts";
+    public const string EntraJoin = "EntraJoin";
+    public const string Enrollments = "Enrollments";
+    public const string CoManagement = "CoManagement";
+    public const string Hardware = "Hardware";
+
+    public static readonly IReadOnlyList<SectionInfo> All = new[]
+    {
+        new SectionInfo(Issues, "Issues", true),
+        new SectionInfo(Conflicts, "Conflicts", true),
+        new SectionInfo(AppliedPolicies, "Applied Policies", true),
+        new SectionInfo(GraphPolicyStates, "Intune Policies (Graph)", true),
+        new SectionInfo(Errors, "Errors", true),
+        new SectionInfo(Win32Apps, "Win32 Apps", true),
+        new SectionInfo(Scripts, "Scripts", true),
+        new SectionInfo(EntraJoin, "Entra ID", false),
+        new SectionInfo(Enrollments, "Enrollments", true),
+        new SectionInfo(CoManagement, "Co-Management", false),
+        new SectionInfo(Hardware, "Hardware", false),
+    };
+
+    public static SectionInfo Find(string key) =>
+        All.FirstOrDefault(s => string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase));
+}

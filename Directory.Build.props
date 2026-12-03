@@ -1,0 +1,21 @@
+<Project>
+
+  <!--
+    Solution-wide build settings. Project-specific settings (TFM, OutputType) stay in each .csproj.
+    Keep <Version> in sync with CHANGELOG.md, the script header (.NOTES Version) and the README badge;
+    the release workflow refuses a tag that does not match it.
+  -->
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <Authors>MisterModernWork</Authors>
+    <Company>MisterModernWork</Company>
+    <Product>Intune Client Report</Product>
+    <Copyright>© 2026 MisterModernWork. MIT License.</Copyright>
+    <LangVersion>12.0</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <NuGetAudit>true</NuGetAudit>
+  </PropertyGroup>
+
+</Project>
