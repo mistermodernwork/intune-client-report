@@ -37,7 +37,7 @@
 
 .NOTES
     Author : MisterModernWork
-    Version: 1.0.0 (2026-12-03)
+    Version: 1.1.0 (2026-12-03)
     Requires: Windows PowerShell 5.1+ / PowerShell 7, run as administrator
 #>
 [CmdletBinding()]

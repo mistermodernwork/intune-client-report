@@ -46,6 +46,7 @@ IntunePolicyCompare.exe --a a.json --b b.json [--out diff.html|.csv|.md] [--only
 IntunePolicyCompare.exe --folder <dir> [--out matrix.html] [--only-diff]
 IntunePolicyCompare.exe --save-baseline report.json --out baseline.json [--name "Golden device"]
 IntunePolicyCompare.exe --search <term> --json report.json [--exact] [--in-values]
+IntunePolicyCompare.exe --redact <report.json|folder> [--out <file|folder>]
 
   --ignore <file>          ignore list
   --catalog <file>         settings catalog for display names
@@ -53,6 +54,7 @@ IntunePolicyCompare.exe --search <term> --json report.json [--exact] [--in-value
   --help
 ```
 Without `--out`, the differences are printed as Markdown.
+`--redact` writes a copy with user, device and tenant identities replaced (see [deployment.md](deployment.md#redaction)).
 
 | Exit code | Meaning |
 |---|---|

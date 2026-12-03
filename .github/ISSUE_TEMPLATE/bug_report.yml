@@ -1,0 +1,44 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never attach an original report.** Reports contain device, user and tenant identifiers.
+        Attach a redacted copy instead: **Save redacted copy…** in IntuneClientReport.exe, or
+        `IntunePolicyCompare.exe --redact report.json`. Check the redacted file before you upload it.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release, e.g. 1.1.0 (file properties of the EXE)
+    validations:
+      required: true
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Tool
+      options:
+        - IntuneClientReport.exe (GUI)
+        - IntuneClientReport.exe --collect (headless)
+        - IntunePolicyCompare.exe (GUI)
+        - IntunePolicyCompare.exe (command line)
+        - Get-IntuneClientReport.ps1 / tools/*.ps1
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: os
+    attributes:
+      label: Windows version and join type
+      placeholder: Windows 11 24H2, Entra joined, Intune only / co-managed

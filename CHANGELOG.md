@@ -6,6 +6,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] – 2026-12-03
+
+Enterprise readiness: share reports safely, collect the whole fleet headless with Intune, verify where the EXEs come from.
+
+### Added
+- **Redaction** for sharing reports with vendors, support or in issues: `IntunePolicyCompare.exe --redact <report.json|folder> [--out]` and **Save redacted copy…** in the report GUI. Computer name, serial, Entra device/enrollment/tenant/user ids, UPNs and e-mail addresses, user SIDs, user profile folders and the tenant name become stable placeholders (`DEVICE-01`, `user01@example.invalid`, `S-1-5-21-0-0-0-1001`, …), also inside error messages and paths. One mapping per run, so a redacted folder still compares and builds a matrix; file names are numbered. Settings, values, ids of apps and policies, and error codes stay.
+- **Headless collection** `IntuneClientReport.exe --collect [--out] [--days] [--mdmdiag] [--redact]` for Intune, ConfigMgr and scheduled tasks: no window, log file, `IntuneClientReport-last.txt` with the result paths, exit codes 0 = report written, 1 = no report, 2 = usage error, 3 = unexpected error.
+- `scripts/intune/Invoke-IntuneClientReportCollection.ps1`: fleet collection as an Intune remediation. Runs the headless collector and delivers one current JSON per device to a UNC share and/or Azure Blob (create/write-only SAS, HTTPS), with an anonymous file name when redacted, and a one-line summary per device (issues, conflicts, errors, app errors) for the Intune portal.
+- `docs/deployment.md`: rollout with Intune (Win32 app + remediation), share and Blob permissions, central evaluation (fleet matrix, drift against a baseline), data protection and redaction.
+- Release workflow: signed **build provenance attestation** for both EXEs (`gh attestation verify <exe> --repo mistermodernwork/intune-client-report`).
+- `SECURITY.md` (private vulnerability reporting, data handling, verifying downloads), bug report template that asks for redacted reports only, Dependabot for the pinned actions and the test packages.
+- Tests: redaction (every identity removed, settings kept, consistent across files, idempotent, redacted samples compare like the originals) and `--redact` on a folder.
+
+### Changed
+- Report GUI: running the collector moved into `CollectorRunner`, shared with headless mode.
+
 ## [1.0.0] – 2026-12-03
 
 First public release: **IntuneClientReport.exe** ("gpresult for Intune") and **IntunePolicyCompare.exe**, both portable single-file EXEs (win-x64, no .NET install needed).
@@ -34,5 +50,6 @@ First public release: **IntuneClientReport.exe** ("gpresult for Intune") and **I
 - Both GUIs scale with the display DPI (high-DPI mode in the project file, WFAC010) and open at 90 % of the screen working area.
 - Author is MisterModernWork.
 
-[Unreleased]: https://github.com/mistermodernwork/intune-client-report/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/mistermodernwork/intune-client-report/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/mistermodernwork/intune-client-report/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/mistermodernwork/intune-client-report/releases/tag/v1.0.0
