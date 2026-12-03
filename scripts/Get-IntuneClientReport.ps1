@@ -25,6 +25,11 @@
 .PARAMETER IncludeMdmDiag
     Also run MdmDiagnosticsTool.exe and save the native MDMDiagReport next to the report.
 
+.PARAMETER CatalogPath
+    Settings catalog JSON (tools/Update-SettingCatalog.ps1) for friendly names and descriptions.
+    Default: ..\data\settings-catalog.json next to the script. IntuneClientReport.exe passes its
+    embedded copy. Without a catalog the report has no FriendlyName/Description.
+
 .EXAMPLE
     .\Get-IntuneClientReport.ps1 -IncludeMdmDiag
 .EXAMPLE
@@ -41,6 +46,7 @@ param(
     [int]$Days = 7,
     [switch]$ResolveWithGraph,
     [switch]$IncludeMdmDiag,
+    [string]$CatalogPath = (Join-Path $PSScriptRoot '..\data\settings-catalog.json'),
     [switch]$NoOpen
 )
 
@@ -57,6 +63,12 @@ function Get-RegValueList {
     $item.PSObject.Properties |
         Where-Object { $_.Name -notmatch '^PS(Path|ParentPath|ChildName|Drive|Provider)$' } |
         ForEach-Object { [pscustomobject]@{ Name = $_.Name; Value = $_.Value } }
+}
+function ConvertTo-ReportDate {
+    # Dates as plain text, so Windows PowerShell and PowerShell 7 read the JSON the same way.
+    param($Value)
+    if ($Value -is [datetime]) { return $Value.ToString('yyyy-MM-dd HH:mm:ss') }
+    return $Value
 }
 function ConvertTo-HtmlSection {
     param([string]$Title, $Data, [string]$Note)
@@ -95,7 +107,7 @@ $report.Hardware = [pscustomobject]@{
     CPU            = $cpu.Name
     RAM_GB         = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
     OS             = "$($os.Caption) $dv (Build $($os.BuildNumber).$ubr)"
-    LastBoot       = $os.LastBootUpTime
+    LastBoot       = ConvertTo-ReportDate $os.LastBootUpTime
     SystemDiskFree = "{0:N1} / {1:N1} GB" -f ($disk.FreeSpace/1GB), ($disk.Size/1GB)
     TPMReady       = if ($tpm) { $tpm.TpmReady } else { 'n/a' }
     SecureBoot     = $sb
@@ -143,7 +155,7 @@ $enrollments = Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Enrollments' -ErrorAction
         }
     }
 }
-$report.Enrollments = $enrollments
+$report.Enrollments = @($enrollments)
 $intuneEnroll = $enrollments | Where-Object ProviderID -eq 'MS DM Server'
 if (-not $intuneEnroll) { $issues.Add([pscustomobject]@{Area='MDM';Severity='High';Issue='No Intune (MS DM Server) enrollment found'}) }
 
@@ -161,49 +173,111 @@ $report.CoManagement = [pscustomobject]@{
 $pmRoot   = 'HKLM:\SOFTWARE\Microsoft\PolicyManager'
 $enrollMap = @{}; $enrollments | ForEach-Object { $enrollMap[$_.EnrollmentId] = $_.ProviderID }
 
-$applied = foreach ($area in Get-ChildItem "$pmRoot\current\device" -ErrorAction SilentlyContinue) {
-    foreach ($v in Get-RegValueList $area.PSPath) {
-        if ($v.Name -match '_(ProviderSet|WinningProvider|LastWrite)$' -or $v.Name -match '_ADMXInstanced') { continue }
-        [pscustomobject]@{ Area = $area.PSChildName; Setting = $v.Name; Value = "$($v.Value)" }
+# Settings catalog (offline) for friendly names: Scope/Area/Setting -> entry, unique name -> entry
+$catByPath = @{}; $catByName = @{}
+if ($CatalogPath -and (Test-Path -LiteralPath $CatalogPath)) {
+    $catJson = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $CatalogPath)) | ConvertFrom-Json
+    $catItems = if ($catJson -is [Array]) { $catJson } else { $catJson.settings }
+    foreach ($c in @($catItems)) {
+        if ("$($c.baseUri)$($c.offsetUri)" -match '^\./(Device|User)/Vendor/MSFT/Policy/Config/([^/]+)/([^/]+)$') {
+            $k = "$($Matches[1])/$($Matches[2])/$($Matches[3])".ToLowerInvariant()
+            if (-not $catByPath.ContainsKey($k)) { $catByPath[$k] = $c }
+        }
+        if ($c.name) {
+            $nk = "$($c.name)".ToLowerInvariant()
+            if ($catByName.ContainsKey($nk)) { $catByName[$nk] = $null } else { $catByName[$nk] = $c }
+        }
     }
+    Write-Host "Settings catalog: $(@($catItems).Count) definitions" -ForegroundColor DarkGray
+}
+function Find-CatalogSetting {
+    param([string]$Scope, [string]$Area, [string]$Setting)
+    $k = "$Scope/$Area/$Setting".ToLowerInvariant()
+    if ($catByPath.ContainsKey($k)) { return $catByPath[$k] }
+    $nk = $Setting.ToLowerInvariant()
+    if ($catByName.ContainsKey($nk)) { return $catByName[$nk] }
+    return $null
 }
 
-# Which providers wrote each setting
-$providerWrites = foreach ($prov in Get-ChildItem "$pmRoot\Providers" -ErrorAction SilentlyContinue) {
-    $devPath = Join-Path $prov.PSPath 'default\Device'
-    foreach ($area in Get-ChildItem $devPath -ErrorAction SilentlyContinue) {
+# Scopes: device plus every user SID with MDM policies (PolicyManager\current\<SID>)
+$scopes = @([pscustomobject]@{ Scope = 'Device'; Key = 'device'; User = '' })
+$scopes += @(Get-ChildItem "$pmRoot\current" -ErrorAction SilentlyContinue | Where-Object PSChildName -match '^S-1-5-21-' |
+    ForEach-Object { [pscustomobject]@{ Scope = 'User'; Key = $_.PSChildName; User = $_.PSChildName } })
+
+$applied = foreach ($sc in $scopes) {
+    foreach ($area in Get-ChildItem "$pmRoot\current\$($sc.Key)" -ErrorAction SilentlyContinue) {
         foreach ($v in Get-RegValueList $area.PSPath) {
-            if ($v.Name -match '_(ProviderSet|LastWrite)$') { continue }
-            [pscustomobject]@{
-                Provider = $prov.PSChildName
-                Source   = if ($enrollMap[$prov.PSChildName]) { $enrollMap[$prov.PSChildName] } else { 'Local/Other' }
-                Area     = $area.PSChildName
-                Setting  = $v.Name
-                Value    = "$($v.Value)"
-            }
+            if ($v.Name -match '_(ProviderSet|WinningProvider|LastWrite)$' -or $v.Name -match '_ADMXInstanced') { continue }
+            [pscustomobject]@{ Scope = $sc.Scope; User = $sc.User; Area = $area.PSChildName; Setting = $v.Name; Value = "$($v.Value)" }
         }
     }
 }
 
-$appliedOut = foreach ($a in $applied) {
-    $w = $providerWrites | Where-Object { $_.Area -eq $a.Area -and $_.Setting -eq $a.Setting }
-    $a | Add-Member -NotePropertyName Sources -NotePropertyValue (($w.Source | Sort-Object -Unique) -join ', ') -PassThru
+# Which providers wrote each setting (device: default\Device, user: default\<SID>)
+$providerWrites = foreach ($prov in Get-ChildItem "$pmRoot\Providers" -ErrorAction SilentlyContinue) {
+    foreach ($sc in $scopes) {
+        $sub = if ($sc.Scope -eq 'Device') { 'default\Device' } else { "default\$($sc.Key)" }
+        foreach ($area in Get-ChildItem (Join-Path $prov.PSPath $sub) -ErrorAction SilentlyContinue) {
+            foreach ($v in Get-RegValueList $area.PSPath) {
+                if ($v.Name -match '_(ProviderSet|LastWrite)$') { continue }
+                [pscustomobject]@{
+                    Scope    = $sc.Scope
+                    User     = $sc.User
+                    Provider = $prov.PSChildName
+                    Source   = if ($enrollMap[$prov.PSChildName]) { $enrollMap[$prov.PSChildName] } else { 'Local/Other' }
+                    Area     = $area.PSChildName
+                    Setting  = $v.Name
+                    Value    = "$($v.Value)"
+                }
+            }
+        }
+    }
 }
-$report.AppliedPolicies = $appliedOut | Sort-Object Area, Setting
+$writesByKey = @{}
+foreach ($w in $providerWrites) {
+    $k = "$($w.Scope)|$($w.User)|$($w.Area)|$($w.Setting)".ToLowerInvariant()
+    if (-not $writesByKey.ContainsKey($k)) { $writesByKey[$k] = [System.Collections.Generic.List[object]]::new() }
+    $writesByKey[$k].Add($w)
+}
 
 # Conflict type A: same setting from multiple providers with different values
 $conflicts = [System.Collections.Generic.List[object]]::new()
-$providerWrites | Group-Object Area, Setting | Where-Object { $_.Count -gt 1 } | ForEach-Object {
+$conflictKeys = @{}
+$providerWrites | Group-Object Scope, User, Area, Setting | Where-Object { $_.Count -gt 1 } | ForEach-Object {
     $vals = $_.Group.Value | Sort-Object -Unique
     if (@($vals).Count -gt 1) {
+        $g = $_.Group[0]
+        $conflictKeys["$($g.Scope)|$($g.User)|$($g.Area)|$($g.Setting)".ToLowerInvariant()] = $true
         $conflicts.Add([pscustomobject]@{
             Type    = 'Multiple MDM providers'
-            Area    = $_.Group[0].Area
-            Setting = $_.Group[0].Setting
+            Scope   = $g.Scope
+            Area    = $g.Area
+            Setting = $g.Setting
             Detail  = ($_.Group | ForEach-Object { "$($_.Source)=$($_.Value)" }) -join ' | '
         })
     }
 }
+
+$appliedOut = foreach ($a in $applied) {
+    $k = "$($a.Scope)|$($a.User)|$($a.Area)|$($a.Setting)".ToLowerInvariant()
+    $w = if ($writesByKey.ContainsKey($k)) { $writesByKey[$k] } else { @() }
+    $cat = Find-CatalogSetting $a.Scope $a.Area $a.Setting
+    [pscustomobject]@{
+        Scope        = $a.Scope
+        Area         = $a.Area
+        Setting      = $a.Setting
+        Value        = $a.Value
+        Sources      = (@($w | ForEach-Object Source) | Sort-Object -Unique) -join ', '
+        CspPath      = "./$($a.Scope)/Vendor/MSFT/Policy/Config/$($a.Area)/$($a.Setting)"
+        FriendlyName = if ($cat) { "$($cat.displayName)" } else { '' }
+        Description  = if ($cat) { "$($cat.description)" } else { '' }
+        PolicyName   = ''
+        State        = if ($conflictKeys.ContainsKey($k)) { 'Conflict' } else { 'OK' }
+        User         = $a.User
+        CatalogId    = if ($cat) { "$($cat.id)" } else { '' }
+    }
+}
+$appliedOut = @($appliedOut | Sort-Object Scope, Area, Setting)
 
 # Conflict type B: GPO vs MDM on the same areas (most common in hybrid/co-managed)
 $mdmWinsOverGp = (Get-ItemProperty "$pmRoot\current\device\ControlPolicyConflict" -ErrorAction SilentlyContinue).MDMWinsOverGP
@@ -218,18 +292,19 @@ $gpoChecks = @(
     @{ Area='PassportForWork';    Gpo='HKLM:\SOFTWARE\Policies\Microsoft\PassportForWork' }
 )
 foreach ($c in $gpoChecks) {
-    $mdmHas = $applied | Where-Object Area -eq $c.Area
+    $mdmHas = $applied | Where-Object { $_.Scope -eq 'Device' -and $_.Area -eq $c.Area }
     $gpoVals = Get-RegValueList $c.Gpo
     if ($mdmHas -and $gpoVals) {
         $conflicts.Add([pscustomobject]@{
             Type    = 'GPO + MDM overlap'
+            Scope   = 'Device'
             Area    = $c.Area
             Setting = "$(@($mdmHas).Count) MDM / $(@($gpoVals).Count) GPO values"
             Detail  = "GPO path $($c.Gpo); MDMWinsOverGP=$mdmWinsOverGp. Verify which wins (Update: WU workload in SCCM?)"
         })
     }
 }
-$report.Conflicts = $conflicts
+$report.Conflicts = @($conflicts)
 if ($conflicts.Count) { $issues.Add([pscustomobject]@{Area='Policy';Severity='Medium';Issue="$($conflicts.Count) potential policy conflicts"}) }
 #endregion
 
@@ -248,10 +323,10 @@ $events = foreach ($l in $logs) {
     } catch { Write-Verbose "No events in $l : $($_.Exception.Message)" }
 }
 # Deduplicate: same ID+message → count
-$report.Errors = $events | Group-Object Id, Message | ForEach-Object {
+$report.Errors = @($events | Group-Object Id, Message | ForEach-Object {
     $f = $_.Group | Sort-Object TimeCreated -Descending | Select-Object -First 1
     [pscustomobject]@{ LastSeen=$f.TimeCreated; Count=$_.Count; Log=$f.Log; Id=$f.Id; Level=$f.LevelDisplayName; Message=$f.Message }
-} | Sort-Object LastSeen -Descending
+} | Sort-Object LastSeen -Descending | ForEach-Object { $_.LastSeen = ConvertTo-ReportDate $_.LastSeen; $_ })
 #endregion
 
 #region 6. Intune Management Extension – Win32 apps & scripts
@@ -273,17 +348,17 @@ $apps = foreach ($u in Get-ChildItem "$imeRoot\Win32Apps" -ErrorAction SilentlyC
         }
     }
 }
-$report.Win32Apps = $apps
+$report.Win32Apps = @($apps)
 $failedApps = @($apps | Where-Object { $_.EnforcementState -ge 5000 })
 if ($failedApps.Count) { $issues.Add([pscustomobject]@{Area='Apps';Severity='Medium';Issue="$($failedApps.Count) Win32 app(s) in error state"}) }
 
 $scripts = foreach ($u in Get-ChildItem "$imeRoot\Policies" -ErrorAction SilentlyContinue) {
     foreach ($s in Get-ChildItem $u.PSPath -ErrorAction SilentlyContinue) {
         $p = Get-ItemProperty $s.PSPath -ErrorAction SilentlyContinue
-        [pscustomobject]@{ User=$u.PSChildName; PolicyId=$s.PSChildName; Result=$p.Result; ErrorCode=$p.ErrorCode; LastExecution=$p.LastUpdatedTimeUtc }
+        [pscustomobject]@{ User=$u.PSChildName; PolicyId=$s.PSChildName; Result=$p.Result; ErrorCode=$p.ErrorCode; LastExecution=(ConvertTo-ReportDate $p.LastUpdatedTimeUtc) }
     }
 }
-$report.Scripts = $scripts
+$report.Scripts = @($scripts)
 $imeSvc = Get-Service IntuneManagementExtension -ErrorAction SilentlyContinue
 if (-not $imeSvc) { $issues.Add([pscustomobject]@{Area='IME';Severity='Low';Issue='Intune Management Extension not installed'}) }
 elseif ($imeSvc.Status -ne 'Running') { $issues.Add([pscustomobject]@{Area='IME';Severity='Medium';Issue="IME service is $($imeSvc.Status)"}) }
@@ -292,7 +367,7 @@ elseif ($imeSvc.Status -ne 'Running') { $issues.Add([pscustomobject]@{Area='IME'
 $lastSync = Get-ScheduledTask -TaskPath '\Microsoft\Windows\EnterpriseMgmt\*' -ErrorAction SilentlyContinue |
     Where-Object TaskName -match 'Schedule #3|Schedule to run OMADMClient by client' |
     ForEach-Object { (Get-ScheduledTaskInfo $_).LastRunTime } | Sort-Object -Descending | Select-Object -First 1
-$report.LastMdmSync = $lastSync
+$report.LastMdmSync = ConvertTo-ReportDate $lastSync
 if ($lastSync -and $lastSync -lt (Get-Date).AddDays(-1)) { $issues.Add([pscustomobject]@{Area='MDM';Severity='Medium';Issue="Last MDM sync $lastSync (> 24h)"}) }
 #endregion
 
@@ -305,13 +380,36 @@ if ($ResolveWithGraph) {
         $md = (Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$filter=azureADDeviceId eq '$aadId'").value | Select-Object -First 1
         if ($md) {
             $states = (Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$($md.id)/deviceConfigurationStates").value
-            $report.GraphPolicyStates = $states | ForEach-Object {
+            $report.GraphPolicyStates = @($states | ForEach-Object {
                 $bad = $_.settingStates | Where-Object { $_.state -in 'conflict','error' }
                 [pscustomobject]@{
                     PolicyName = $_.displayName
                     State      = $_.state
                     Platform   = $_.platformType
                     Problems   = ($bad | ForEach-Object { "$($_.settingName)=$($_.state)" }) -join '; '
+                }
+            })
+
+            # Policy name per applied setting: match settingStates on catalog id, setting name or display name
+            $byKey = @{}
+            foreach ($st in $states) {
+                foreach ($ss in @($st.settingStates)) {
+                    foreach ($key in @($ss.setting, $ss.settingName, $ss.settingInstanceId) | Where-Object { $_ }) {
+                        $lk = "$key".ToLowerInvariant()
+                        if (-not $byKey.ContainsKey($lk)) { $byKey[$lk] = [System.Collections.Generic.List[object]]::new() }
+                        $byKey[$lk].Add([pscustomobject]@{ Policy = $st.displayName; State = "$($ss.state)" })
+                    }
+                }
+            }
+            foreach ($row in $appliedOut) {
+                $hits = foreach ($key in @($row.CatalogId, $row.Setting, $row.FriendlyName, "$($row.Area)/$($row.Setting)") | Where-Object { $_ }) {
+                    $lk = "$key".ToLowerInvariant()
+                    if ($byKey.ContainsKey($lk)) { $byKey[$lk] }
+                }
+                if ($hits) {
+                    $row.PolicyName = (@($hits | ForEach-Object Policy) | Sort-Object -Unique) -join '; '
+                    if ($hits | Where-Object State -eq 'error') { $row.State = 'Error' }
+                    elseif ($hits | Where-Object State -eq 'conflict') { $row.State = 'Conflict' }
                 }
             }
             $report.GraphCompliance = $md.complianceState
@@ -329,7 +427,8 @@ if ($IncludeMdmDiag) {
 #endregion
 
 #region Output
-$report.Issues = $issues
+$report.AppliedPolicies = @($appliedOut | Select-Object Scope, Area, Setting, Value, Sources, CspPath, FriendlyName, Description, PolicyName, State, User)
+$report.Issues = @($issues)
 $json = Join-Path $OutputPath "IntuneClientReport-$env:COMPUTERNAME-$stamp.json"
 $html = Join-Path $OutputPath "IntuneClientReport-$env:COMPUTERNAME-$stamp.html"
 $report | ConvertTo-Json -Depth 6 | Set-Content $json -Encoding UTF8
@@ -355,7 +454,7 @@ $sections = @(
     ConvertTo-HtmlSection 'Errors (MDM / AAD / Device Registration)' $report.Errors
     ConvertTo-HtmlSection 'Win32 Apps (IME)'   $apps
     ConvertTo-HtmlSection 'PowerShell Scripts (IME)' $scripts
-    ConvertTo-HtmlSection 'Applied CSP Policies' $report.AppliedPolicies 'Source = enrollment that wrote the value. Intune policy names: run with -ResolveWithGraph.'
+    ConvertTo-HtmlSection 'Applied CSP Policies' ($report.AppliedPolicies | Select-Object Scope, Area, Setting, FriendlyName, Value, Sources, PolicyName, State) 'Source = enrollment that wrote the value. Intune policy names: run with -ResolveWithGraph.'
 )
 "<html><head><meta charset='utf-8'><title>Intune Report $env:COMPUTERNAME</title>$css</head><body>$($sections -join "`n")</body></html>" |
     Set-Content $html -Encoding UTF8
