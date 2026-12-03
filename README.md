@@ -1,6 +1,6 @@
 # Intune Client Report
 
-![version](https://img.shields.io/badge/version-1.3.0-blue) ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-1.4.0-blue) ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4) ![license](https://img.shields.io/badge/license-MIT-green)
 
 **gpresult for Intune.** Two portable Windows tools (single EXE each, no .NET install needed):
 
@@ -19,8 +19,10 @@
 - MDM / Entra ID / device registration errors from the event logs (grouped, with counts).
 - Entra join and PRT state, MDM enrollment, last sync, co-management flags.
 - Intune Win32 app and PowerShell script results, and **every Intune Management Extension log error in plain words** (MSI/installer exit codes like 1603, app codes like 0x87D1041C, download, hash, timeout, sign-in, proxy, script signature, detection …) with the app name and a next step.
+- **Windows Autopilot and device preparation (v2)**, collected automatically: Autopilot profile, tenant and OOBE settings, device preparation requirements (Windows version, Entra join, TPM), Enrollment Status Page tracking per Win32 app, and failed OOBE steps. See [docs/autopilot.md](docs/autopilot.md).
+- **Important event log errors in plain words**: Autopilot (807, 815, 908, TPM attestation …), provisioning, OOBE, blue screens, unexpected restarts, disk, services, Windows Update, BitLocker key backup, LAPS.
 - Hardware and security: model, BIOS, OS build, TPM, Secure Boot, BitLocker, Defender.
-- Optional: Intune policy names and per-setting conflict/error via Microsoft Graph.
+- Optional: Intune policy names, per-setting conflict/error and the Autopilot registration via Microsoft Graph: delegated sign-in without an app registration or client secret, also with a code on another device (`--devicecode`).
 - HTML and JSON report; open a JSON from another device with **Open JSON…**.
 
 ### Intune Policy Compare
@@ -62,6 +64,8 @@ The collector also runs on its own (Windows PowerShell 5.1 or PowerShell 7, as a
 ```powershell
 .\scripts\Get-IntuneClientReport.ps1 -IncludeMdmDiag
 .\scripts\Get-IntuneClientReport.ps1 -ResolveWithGraph -Days 14
+.\scripts\Get-IntuneClientReport.ps1 -UseDeviceCode
+.\scripts\Get-IntuneClientReport.ps1 -EventsOnly -EventLogPath C:\Temp\AutopilotLogs -Days 30
 ```
 
 ### Whole fleet (headless, Intune)
@@ -136,10 +140,11 @@ docs/                      architecture, JSON schema, setting search, compare, d
 - [Intune Policy Compare](docs/compare.md)
 - [Deployment at scale and data protection](docs/deployment.md)
 - [Local diagnostics without a tenant sign-in](docs/local-diagnostics.md)
+- [Windows Autopilot, device preparation and event log errors](docs/autopilot.md)
 - [Security policy](SECURITY.md)
 
 ## Privacy
-Reports contain device data (computer name, serial number, UPN, user SIDs, tenant, device ID). Keep them inside your organization and share only redacted copies (`--redact`, **Save redacted copy…**). Baselines written by Intune Policy Compare leave those identities out. Nothing is sent anywhere unless you use `-ResolveWithGraph` (reads from your own tenant) or the fleet script with a destination you configure. Details: [docs/deployment.md](docs/deployment.md#data-protection).
+Reports contain device data (computer name, serial number, UPN, user SIDs, tenant, device ID). Keep them inside your organization and share only redacted copies (`--redact`, **Save redacted copy…**). Baselines written by Intune Policy Compare leave those identities out. Nothing is sent anywhere unless you use `-ResolveWithGraph` / `-UseDeviceCode` (reads from your own tenant) or the fleet script with a destination you configure. Details: [docs/deployment.md](docs/deployment.md#data-protection).
 
 ## Roadmap
 - [x] Global setting search (CSP name, Settings Catalog display name, CSP path, value) across all sections and in JSON
@@ -149,6 +154,7 @@ Reports contain device data (computer name, serial number, UPN, user SIDs, tenan
 - [x] Headless fleet collection, redaction, build provenance attestation
 - [ ] Full Settings Catalog in the release build (generated in CI from a service principal)
 - [x] Local diagnostics without a sign-in: error reasons (SyncML), policy names and conflicts from policy exports, compliance checks
+- [x] Windows Autopilot / device preparation and important event log errors
 - [ ] Code-signed EXEs
 - [ ] ARM64 builds
 

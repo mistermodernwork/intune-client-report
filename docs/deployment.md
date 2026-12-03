@@ -19,7 +19,7 @@ IntuneClientReport.exe --collect [--out <folder>] [--days 7] [--mdmdiag] [--reda
 - Writes the report (JSON + HTML) to `--out` (default `%ProgramData%\IntuneClientReport`), a log `IntuneClientReport-collect.log` and `IntuneClientReport-last.txt` with the paths (`JSONPATH=…`, `HTMLPATH=…`).
 - `--redact` keeps only a redacted JSON and deletes the original JSON and the HTML.
 - Exit codes: `0` report written, `1` collector ran but wrote no report (see the log), `2` usage error, `3` unexpected error.
-- `--graph` (policy names via Graph) needs an interactive sign-in, so it is for an admin session, not for SYSTEM.
+- `--graph` (policy names and Autopilot registration via Graph) needs an interactive sign-in, so it is for an admin session, not for SYSTEM. `--devicecode` signs in with a code on another device. Neither needs an app registration or a client secret (see [autopilot.md](autopilot.md#online-information-without-a-client-secret)).
 
 ## 2. Roll out with Intune
 1. **Win32 app** with `IntuneClientReport.exe`, installed to `%ProgramData%\IntuneClientReport\`:
