@@ -12,15 +12,6 @@ publish/
 IntuneClientReport-*.html
 MDMDiag-*/
 
-# AI assistant / personal notes – keep out of public repo
-CLAUDE.md
-CLAUDE*.md
-.claude/
-.claude*
-*.prompt.md
-prompts/
-.obsidian/
-Obsidian/
 _handoff.md
 .mcp.json
 AGENTS.md
