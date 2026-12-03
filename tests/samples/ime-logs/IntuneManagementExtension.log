@@ -1,0 +1,4 @@
+<![LOG[[Win32App] Hash mismatch for content of app aaaaaaaa-0000-0000-0000-000000000002]LOG]!><time="09:01:00.1234567" date="12-3-2026" component="IntuneManagementExtension" context="" type="3" thread="12" file="">
+<![LOG[[Agent] Failed to acquire token for the device, will retry]LOG]!><time="09:02:00.1234567" date="12-3-2026" component="IntuneManagementExtension" context="" type="3" thread="12" file="">
+<![LOG[[Win32App] Something unexpected happened in the reporting pipeline]LOG]!><time="09:03:00.1234567" date="12-3-2026" component="IntuneManagementExtension" context="" type="3" thread="12" file="">
+<![LOG[[Agent] Checkin completed]LOG]!><time="09:04:00.1234567" date="12-3-2026" component="IntuneManagementExtension" context="" type="1" thread="12" file="">

@@ -183,3 +183,79 @@ public class PolicyMapTests
         Assert.Contains("Conflict", o.ToString());
     }
 }
+
+public class ImeErrorTests
+{
+    private static readonly ErrorCodes Codes = ErrorCodes.LoadEmbedded();
+
+    [Theory]
+    [InlineData("1603", "Fatal error during installation")]
+    [InlineData("3010", "soft reboot")]
+    [InlineData("1618", "Another installation is already in progress")]
+    [InlineData("0x80073CF3", "dependency or conflict validation")]
+    [InlineData("0x87D00324", "not detected after the installation")]
+    [InlineData("-2147009285", "already installed and reinstalling it is blocked")]   // 0x80073CFB
+    public void AppAndInstallerCodes_AreExplained(string input, string expected) =>
+        Assert.Contains(expected, Codes.Explain(input).Reason);
+
+    [Theory]
+    [InlineData("[Win32App] Admin did NOT set mapping for lpExitCode: 1603 of app with id: x", "1603", "Fatal error during installation", "code")]
+    [InlineData("[Win32App] Hash mismatch for content of app x", "", "failed the hash check", "pattern")]
+    [InlineData("[HS] Remediation failed, result code 0x80070005", "0x80070005", "Access is denied", "code")]
+    [InlineData("Worker stopped: System.IO.IOException: The disk is busy", "", "The disk is busy (IOException)", "exception")]
+    [InlineData("[Win32App] Something unexpected happened", "", "Win32 app error: Something unexpected happened", "text")]
+    public void ImeMessages_GetAReadableReason(string message, string code, string reason, string source)
+    {
+        var e = Codes.ExplainImeMessage(message);
+        Assert.Equal((code, source), (e.Code, e.Source));
+        Assert.Contains(reason, e.Reason);
+    }
+
+    [Fact]
+    public void SuccessExitCodes_AreNotErrors()
+    {
+        Assert.True(Codes.ExplainImeMessage("lpExitCode is defined as Success, exit code 0").IsSuccess);
+        Assert.True(Codes.ExplainImeMessage("exit code 3010").IsSuccess);
+        Assert.False(Codes.ExplainImeMessage("exit code 1603").IsSuccess);
+    }
+
+    /// <summary>The collector reads the dummy IME logs; every row has a reason, and C# explains each message the same way.</summary>
+    [Fact]
+    public void Collector_ReadsImeLogs_AndMatchesCSharp()
+    {
+        var ps = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        if (!OperatingSystem.IsWindows() || !File.Exists(ps)) return;
+
+        var args = $"-NoProfile -ExecutionPolicy Bypass -File \"{Repo.Path("scripts", "Get-IntuneClientReport.ps1")}\" -ImeLogOnly " +
+                   $"-ImeLogPath \"{Repo.Path("tests", "samples", "ime-logs")}\" -Days 36500 -ErrorCodesPath \"{Repo.Path("data", "mdm-error-codes.json")}\"";
+        var psi = new System.Diagnostics.ProcessStartInfo(ps, args) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEnd();
+        var stderr = p.StandardError.ReadToEnd();
+        p.WaitForExit();
+        Assert.True(p.ExitCode == 0, stderr);
+
+        using var json = System.Text.Json.JsonDocument.Parse(stdout);
+        var rows = json.RootElement.GetProperty("ImeErrors").EnumerateArray()
+            .Select(r => new
+            {
+                Log = r.GetProperty("Log").GetString(), Name = r.GetProperty("Name").GetString(), Code = r.GetProperty("Code").GetString(),
+                Reason = r.GetProperty("Reason").GetString(), Hint = r.GetProperty("Hint").GetString(),
+                Message = r.GetProperty("Message").GetString(), Count = r.GetProperty("Count").GetInt32(),
+            }).ToList();
+
+        Assert.Equal(9, rows.Count);   // success exit code, harmless warning, info line and unrelated log are left out
+        Assert.DoesNotContain(rows, r => r.Log == "Unrelated" || r.Message.Contains("Proxy not configured") || r.Message.Contains("Checkin completed"));
+        var msi = rows.Single(r => r.Code == "1603");
+        Assert.Equal(("AppWorkload", "Contoso VPN Client", 2), (msi.Log, msi.Name, msi.Count));
+        Assert.Equal("Contoso Toolbox", rows.Single(r => r.Reason.Contains("hash check")).Name);
+        Assert.Contains(rows, r => r.Reason == "App content download failed.");                          // multi-line entry
+        Assert.All(rows, r => Assert.False(string.IsNullOrWhiteSpace(r.Reason)));
+
+        foreach (var r in rows)
+        {
+            var cs = Codes.ExplainImeMessage(r.Message);
+            Assert.Equal((r.Code, r.Reason, r.Hint), (cs.Code, cs.Reason, cs.Hint));
+        }
+    }
+}

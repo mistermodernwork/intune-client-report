@@ -164,6 +164,125 @@
       "Message": "MDM ConfigurationManager: Command failure status. CSP URI: (./Device/Vendor/MSFT/Policy/Config/Update/DeferQualityUpdatePeriodInDays), Result: (Unknown Win32 Error code: 0x86000002)."
     }
   ],
+  "ImeErrors": [
+    {
+      "LastSeen": "2026-12-03 09:20:00",
+      "Count": 1,
+      "Log": "HealthScripts",
+      "Component": "HealthScripts",
+      "Level": "Error",
+      "AppId": "",
+      "Name": "",
+      "Code": "0x80070005",
+      "Reason": "Access is denied.",
+      "Hint": "",
+      "Message": "[HS] Remediation failed, result code 0x80070005"
+    },
+    {
+      "LastSeen": "2026-12-03 09:11:00",
+      "Count": 1,
+      "Log": "AgentExecutor",
+      "Component": "AgentExecutor",
+      "Level": "Error",
+      "AppId": "",
+      "Name": "",
+      "Code": "",
+      "Reason": "PowerShell refused the script (signature check or execution policy).",
+      "Hint": "Sign the script, or turn off 'Enforce script signature check' in the script settings.",
+      "Message": "ExecutionPolicy check: the script is not digitally signed"
+    },
+    {
+      "LastSeen": "2026-12-03 09:10:00",
+      "Count": 1,
+      "Log": "AgentExecutor",
+      "Component": "AgentExecutor",
+      "Level": "Error",
+      "AppId": "bbbbbbbb-0000-0000-0000-000000000001",
+      "Name": "",
+      "Code": "1",
+      "Reason": "Generic failure returned by the installer or script (exit code 1).",
+      "Hint": "The meaning is defined by the installer or script. For PowerShell scripts: an unhandled error or exit 1; run the script as SYSTEM (psexec -s) to reproduce.",
+      "Message": "Script bbbbbbbb-0000-0000-0000-000000000001 failed with exit code: 1"
+    },
+    {
+      "LastSeen": "2026-12-03 09:03:00",
+      "Count": 1,
+      "Log": "IntuneManagementExtension",
+      "Component": "IntuneManagementExtension",
+      "Level": "Error",
+      "AppId": "",
+      "Name": "",
+      "Code": "",
+      "Reason": "Win32 app error: Something unexpected happened in the reporting pipeline",
+      "Hint": "",
+      "Message": "[Win32App] Something unexpected happened in the reporting pipeline"
+    },
+    {
+      "LastSeen": "2026-12-03 09:02:00",
+      "Count": 1,
+      "Log": "IntuneManagementExtension",
+      "Component": "IntuneManagementExtension",
+      "Level": "Error",
+      "AppId": "",
+      "Name": "",
+      "Code": "",
+      "Reason": "The Intune Management Extension could not authenticate to Intune.",
+      "Hint": "Check the Entra join and PRT (dsregcmd /status), date and time, and SSL inspection on the proxy.",
+      "Message": "[Agent] Failed to acquire token for the device, will retry"
+    },
+    {
+      "LastSeen": "2026-12-03 09:01:00",
+      "Count": 1,
+      "Log": "IntuneManagementExtension",
+      "Component": "IntuneManagementExtension",
+      "Level": "Error",
+      "AppId": "aaaaaaaa-0000-0000-0000-000000000002",
+      "Name": "Contoso Toolbox",
+      "Code": "",
+      "Reason": "The downloaded app content failed the hash check.",
+      "Hint": "A virus scanner locked the file or the content is corrupt; exclude C:\\Windows\\IMECache and the IME Content folder, re-upload the app if it persists.",
+      "Message": "[Win32App] Hash mismatch for content of app aaaaaaaa-0000-0000-0000-000000000002"
+    },
+    {
+      "LastSeen": "2026-12-03 08:52:05",
+      "Count": 1,
+      "Log": "AppWorkload",
+      "Component": "AppWorkload",
+      "Level": "Error",
+      "AppId": "aaaaaaaa-0000-0000-0000-000000000001",
+      "Name": "Contoso VPN Client",
+      "Code": "",
+      "Reason": "App detection failed or the app was not detected.",
+      "Hint": "Check the detection rule against what the installer actually writes.",
+      "Message": "[Win32App][DetectionActionHandler] Detection for policy with id: aaaaaaaa-0000-0000-0000-000000000001 failed: app not detected after installation"
+    },
+    {
+      "LastSeen": "2026-12-03 08:52:00",
+      "Count": 2,
+      "Log": "AppWorkload",
+      "Component": "AppWorkload",
+      "Level": "Error",
+      "AppId": "aaaaaaaa-0000-0000-0000-000000000001",
+      "Name": "Contoso VPN Client",
+      "Code": "1603",
+      "Reason": "Fatal error during installation (generic MSI failure).",
+      "Hint": "Run the install command as SYSTEM (psexec -s) with logging (msiexec /l*v) and look for 'Return value 3'. Common causes: missing prerequisite, another version installed, files in use, user context without admin rights.",
+      "Message": "[Win32App][ExecutionManager] Admin did NOT set mapping for lpExitCode: 1603 of app with id: aaaaaaaa-0000-0000-0000-000000000001"
+    },
+    {
+      "LastSeen": "2026-12-03 08:40:00",
+      "Count": 1,
+      "Log": "AppWorkload",
+      "Component": "AppWorkload",
+      "Level": "Error",
+      "AppId": "aaaaaaaa-0000-0000-0000-000000000002",
+      "Name": "Contoso Toolbox",
+      "Code": "",
+      "Reason": "App content download failed.",
+      "Hint": "Network, proxy or firewall (Intune CDN and Delivery Optimization endpoints), or not enough disk space.",
+      "Message": "[Win32App][ContentManager] Download failed for content of app aaaaaaaa-0000-0000-0000-000000000002 System.Net.WebException: The remote name could not be resolved: 'download.example.invalid'"
+    }
+  ],
   "Compliance": [
     {
       "Check": "osVersion",
@@ -252,7 +371,10 @@
       "EnforcementState": 5000,
       "ErrorCode": -2016345060,
       "Result": "Error",
-      "Reason": "Win32 app: the app was not detected after the installation completed successfully."
+      "Reason": "Win32 app: the app was not detected after the installation completed successfully.",
+      "Hint": "The detection rule doesn't match what is installed: wrong path/version/product code, the app updated itself (self-updating MSI), or the user uninstalled it.",
+      "Applicability": "0",
+      "LogDetail": "2026-12-03 08:52:05  App detection failed or the app was not detected."
     },
     {
       "User": "00000000-0000-0000-0000-000000000000",
@@ -261,7 +383,10 @@
       "EnforcementState": 1000,
       "ErrorCode": 0,
       "Result": "Installed",
-      "Reason": ""
+      "Reason": "",
+      "Hint": "",
+      "Applicability": "0",
+      "LogDetail": "2026-12-03 09:01:00  The downloaded app content failed the hash check."
     }
   ],
   "Scripts": [
@@ -270,7 +395,10 @@
       "PolicyId": "bbbbbbbb-0000-0000-0000-000000000001",
       "Result": "Success",
       "ErrorCode": 0,
-      "LastExecution": "2026-12-02 18:10:00"
+      "Reason": "",
+      "Hint": "",
+      "LastExecution": "2026-12-02 18:10:00",
+      "LogDetail": "2026-12-03 09:10:00 1 Generic failure returned by the installer or script (exit code 1)."
     }
   ],
   "LastMdmSync": "2026-12-02 18:05:00",
