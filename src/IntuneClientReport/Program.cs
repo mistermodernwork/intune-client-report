@@ -10,8 +10,11 @@ namespace IntuneClientReport;
 internal static class Program
 {
     [STAThread]
-    private static void Main(string[] args)
+    private static int Main(string[] args)
     {
+        // Headless: IntuneClientReport.exe --collect [...] for Intune remediations, scripts and scheduled tasks.
+        if (Headless.IsHeadless(args)) return Headless.Run(args);
+
         ApplicationConfiguration.Initialize();
         // IntuneClientReport.exe [--json <report.json>] [--search <term>]: open an existing report
         // instead of collecting, optionally with a search term.
@@ -23,6 +26,7 @@ internal static class Program
         }
 
         Application.Run(new MainForm(json, search));
+        return 0;
     }
 }
 
@@ -38,6 +42,7 @@ public class MainForm : Form
     private readonly Button btnHtml = new() { Text = "Open HTML", AutoSize = true, MinimumSize = new Size(90, 30), Enabled = false };
     private readonly Button btnFolder = new() { Text = "Open folder", AutoSize = true, MinimumSize = new Size(90, 30) };
     private readonly Button btnExport = new() { Text = "Export tab CSV", AutoSize = true, MinimumSize = new Size(90, 30), Enabled = false };
+    private readonly Button btnRedact = new() { Text = "Save redacted copy…", AutoSize = true, MinimumSize = new Size(90, 30), Enabled = false };
     private readonly CheckBox chkGraph = new() { Text = "Resolve policy names via Graph", AutoSize = true };
     private readonly CheckBox chkDiag = new() { Text = "Include MDMDiagReport", AutoSize = true };
     private readonly NumericUpDown numDays = new() { Minimum = 1, Maximum = 60, Value = 7, Width = 50 };
@@ -52,6 +57,7 @@ public class MainForm : Form
     private readonly SettingCatalog catalog = SettingCatalog.LoadEmbedded();
 
     private string htmlPath;
+    private string reportPath;
     private ReportDocument report;
     private SettingSearchIndex index;
     private DataGridView searchGrid;
@@ -69,7 +75,7 @@ public class MainForm : Form
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8), WrapContents = false };
         top.Controls.AddRange(new Control[]
         {
-            btnRun, btnOpen, btnHtml, btnFolder, btnExport,
+            btnRun, btnOpen, btnHtml, btnFolder, btnExport, btnRedact,
             new Label { Text = "Event days:", AutoSize = true, Padding = new Padding(10, 8, 0, 0) }, numDays,
             Pad(chkGraph), Pad(chkDiag), Pad(txtFilter),
         });
@@ -90,6 +96,7 @@ public class MainForm : Form
         btnHtml.Click += (_, _) => { if (htmlPath != null) Process.Start(new ProcessStartInfo(htmlPath) { UseShellExecute = true }); };
         btnFolder.Click += (_, _) => { Directory.CreateDirectory(outDir); Process.Start("explorer.exe", outDir); };
         btnExport.Click += (_, _) => ExportCsv();
+        btnRedact.Click += (_, _) => SaveRedacted();
         txtFilter.TextChanged += (_, _) => ApplyFilter();
         tabs.SelectedIndexChanged += (_, _) => ApplyFilter();
         txtSearch.TextChanged += (_, _) => { debounce.Stop(); debounce.Start(); };
@@ -118,52 +125,50 @@ public class MainForm : Form
     {
         btnRun.Enabled = false; log.Clear();
         lblStatus.Text = "Collecting… (30–90 s)";
-        string tmp = Path.Combine(Path.GetTempPath(), $"IntuneClientReport_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tmp);
-        string ps1 = Path.Combine(tmp, "Get-IntuneClientReport.ps1");
-        string cat = Path.Combine(tmp, "settings-catalog.json");
         try
         {
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Report.ps1"))
-            using (var f = File.Create(ps1)) s.CopyTo(f);
-            using (var s = SettingCatalog.OpenEmbeddedStream())
-            using (var f = File.Create(cat)) s?.CopyTo(f);
-
-            var args = $"-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\" -OutputPath \"{outDir}\" -Days {numDays.Value} -CatalogPath \"{cat}\" -NoOpen";
-            if (chkGraph.Checked) args += " -ResolveWithGraph";
-            if (chkDiag.Checked) args += " -IncludeMdmDiag";
-
-            var psi = new ProcessStartInfo("powershell.exe", args)
+            var o = new CollectOptions
             {
-                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-                CreateNoWindow = !chkGraph.Checked, // Graph sign-in may need interaction
-                StandardOutputEncoding = Encoding.UTF8,
+                OutputPath = outDir, Days = (int)numDays.Value,
+                ResolveWithGraph = chkGraph.Checked, IncludeMdmDiag = chkDiag.Checked,
+                ShowWindow = chkGraph.Checked, // Graph sign-in may need interaction
             };
-            string jsonPath = null;
-            using var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            p.OutputDataReceived += (_, e) =>
+            var r = await CollectorRunner.RunAsync(o, AppendLog);
+            htmlPath = r.HtmlPath;
+            if (r.Succeeded)
             {
-                if (e.Data == null) return;
-                if (e.Data.StartsWith("JSONPATH=")) jsonPath = e.Data[9..];
-                else if (e.Data.StartsWith("HTMLPATH=")) htmlPath = e.Data[9..];
-                AppendLog(e.Data);
-            };
-            p.ErrorDataReceived += (_, e) => { if (e.Data != null) AppendLog("ERR: " + e.Data); };
-            p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine();
-            await p.WaitForExitAsync();
-
-            if (jsonPath != null && File.Exists(jsonPath))
-            {
-                LoadReport(jsonPath);
+                LoadReport(r.JsonPath);
                 btnHtml.Enabled = htmlPath != null;
             }
             else lblStatus.Text = "Report failed – see log.";
         }
         catch (Exception ex) { AppendLog(ex.ToString()); lblStatus.Text = "Error."; }
-        finally
+        finally { btnRun.Enabled = true; }
+    }
+
+    private void SaveRedacted()
+    {
+        if (reportPath == null) return;
+        using var dlg = new SaveFileDialog
         {
-            try { Directory.Delete(tmp, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            btnRun.Enabled = true;
+            Filter = "Report JSON|*.json", FileName = Path.GetFileName(ReportRedactor.DefaultTarget(reportPath)),
+            InitialDirectory = Path.GetDirectoryName(reportPath),
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            if (string.Equals(Path.GetFullPath(dlg.FileName), Path.GetFullPath(reportPath), StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Choose a different file name than the original report.");
+            var redactor = new ReportRedactor();
+            redactor.RedactFile(reportPath, dlg.FileName);
+            MessageBox.Show(this,
+                $"{redactor.ReplacedValues} distinct identities replaced (device, serial, user, SID, tenant, e-mail, profile path).\n\n" +
+                "Review the file before sharing it: free text from third-party logs can contain other personal data.",
+                "Redacted copy saved", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
+        {
+            MessageBox.Show(this, ex.Message, "Cannot save redacted copy", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -191,6 +196,8 @@ public class MainForm : Form
             return;
         }
 
+        reportPath = path;
+        btnRedact.Enabled = true;
         index = new SettingSearchIndex(report, catalog);
         tabs.TabPages.Clear();
 
