@@ -362,6 +362,7 @@ public class MainForm : Form
             else if (key == Sections.Conflicts) c = Color.LemonChiffon;
             else if (key == Sections.AppliedPolicies) c = Cell("State") switch { "Conflict" => Color.LemonChiffon, "Error" => Color.MistyRose, _ => null };
             else if (key == Sections.Errors) c = Cell("Level") is "Warning" or "Warnung" ? Color.LemonChiffon : Color.MistyRose;
+            else if (key == Sections.ImeErrors) c = Cell("Level") == "Warning" ? Color.LemonChiffon : Color.MistyRose;
             else if (key == Sections.Compliance) c = Cell("State") switch { "Error" => Color.MistyRose, "Warning" => Color.LemonChiffon, _ => Cell("Met") == "False" ? Color.LemonChiffon : null };
             else if (key == Sections.PolicyMap) c = N(Cell("Errors")) > 0 ? Color.MistyRose
                 : N(Cell("Conflicts")) + N(Cell("Missing")) + N(Cell("Different")) > 0 ? Color.LemonChiffon : Color.Honeydew;

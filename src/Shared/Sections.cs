@@ -16,6 +16,8 @@ public static class Sections
     public const string PolicyMap = "PolicyMap";
     public const string GraphPolicyStates = "GraphPolicyStates";
     public const string Errors = "Errors";
+    /// <summary>Errors from the Intune Management Extension logs, with a readable reason.</summary>
+    public const string ImeErrors = "ImeErrors";
     public const string Compliance = "Compliance";
     public const string Win32Apps = "Win32Apps";
     public const string Scripts = "Scripts";
@@ -32,6 +34,7 @@ public static class Sections
         new SectionInfo(PolicyMap, "Policies (local)", true),
         new SectionInfo(GraphPolicyStates, "Intune Policies (Graph)", true),
         new SectionInfo(Errors, "Errors", true),
+        new SectionInfo(ImeErrors, "IME log errors", true),
         new SectionInfo(Compliance, "Compliance", true),
         new SectionInfo(Win32Apps, "Win32 Apps", true),
         new SectionInfo(Scripts, "Scripts", true),
