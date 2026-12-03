@@ -49,7 +49,7 @@ function Test-IsAdmin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
-function Get-RegValues {
+function Get-RegValueList {
     param([string]$Path)
     if (-not (Test-Path $Path)) { return @() }
     $item = Get-ItemProperty -Path $Path -ErrorAction SilentlyContinue
@@ -162,7 +162,7 @@ $pmRoot   = 'HKLM:\SOFTWARE\Microsoft\PolicyManager'
 $enrollMap = @{}; $enrollments | ForEach-Object { $enrollMap[$_.EnrollmentId] = $_.ProviderID }
 
 $applied = foreach ($area in Get-ChildItem "$pmRoot\current\device" -ErrorAction SilentlyContinue) {
-    foreach ($v in Get-RegValues $area.PSPath) {
+    foreach ($v in Get-RegValueList $area.PSPath) {
         if ($v.Name -match '_(ProviderSet|WinningProvider|LastWrite)$' -or $v.Name -match '_ADMXInstanced') { continue }
         [pscustomobject]@{ Area = $area.PSChildName; Setting = $v.Name; Value = "$($v.Value)" }
     }
@@ -172,7 +172,7 @@ $applied = foreach ($area in Get-ChildItem "$pmRoot\current\device" -ErrorAction
 $providerWrites = foreach ($prov in Get-ChildItem "$pmRoot\Providers" -ErrorAction SilentlyContinue) {
     $devPath = Join-Path $prov.PSPath 'default\Device'
     foreach ($area in Get-ChildItem $devPath -ErrorAction SilentlyContinue) {
-        foreach ($v in Get-RegValues $area.PSPath) {
+        foreach ($v in Get-RegValueList $area.PSPath) {
             if ($v.Name -match '_(ProviderSet|LastWrite)$') { continue }
             [pscustomobject]@{
                 Provider = $prov.PSChildName
@@ -219,7 +219,7 @@ $gpoChecks = @(
 )
 foreach ($c in $gpoChecks) {
     $mdmHas = $applied | Where-Object Area -eq $c.Area
-    $gpoVals = Get-RegValues $c.Gpo
+    $gpoVals = Get-RegValueList $c.Gpo
     if ($mdmHas -and $gpoVals) {
         $conflicts.Add([pscustomobject]@{
             Type    = 'GPO + MDM overlap'
@@ -245,7 +245,7 @@ $events = foreach ($l in $logs) {
         Get-WinEvent -FilterHashtable @{ LogName = $l; Level = 1,2,3; StartTime = $since } -MaxEvents 200 -ErrorAction Stop |
             Select-Object TimeCreated, @{n='Log';e={$l.Split('-')[-1]}}, Id, LevelDisplayName,
                           @{n='Message';e={ ($_.Message -split "`n")[0..2] -join ' ' }}
-    } catch {}
+    } catch { Write-Verbose "No events in $l : $($_.Exception.Message)" }
 }
 # Deduplicate: same ID+message → count
 $report.Errors = $events | Group-Object Id, Message | ForEach-Object {

@@ -1,0 +1,107 @@
+name: Release
+
+# Builds both portable EXEs and publishes them with SHA256 hashes as a GitHub Release.
+#
+# Trigger: push a tag that matches <Version> in Directory.Build.props, e.g.
+#   git tag v1.0.0
+#   git push origin v1.0.0
+# The release notes are the matching "## [x.y.z]" section of CHANGELOG.md.
+# Run it manually (Actions -> Release -> Run workflow) to get the EXEs as a workflow artifact
+# without creating a release.
+#
+# Actions are pinned to full commit SHAs (tag in the comment). Values such as the tag name
+# reach scripts through the environment, never through expression interpolation inside run:
+# blocks, so a crafted tag cannot inject PowerShell.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Read version
+        shell: pwsh
+        run: |
+          [xml] $props = Get-Content Directory.Build.props
+          $version = @($props.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
+          if (-not $version) { throw 'No <Version> in Directory.Build.props.' }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Check tag matches version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          $tag = $env:TAG_NAME.TrimStart('v')
+          if ($tag -ne $env:VERSION) { throw "Tag v$tag does not match <Version>$env:VERSION</Version> in Directory.Build.props." }
+
+      - name: Test
+        run: dotnet test IntuneTools.sln -c Release
+
+      - name: Publish EXEs
+        shell: pwsh
+        run: |
+          foreach ($p in 'IntuneClientReport', 'IntunePolicyCompare') {
+            dotnet publish "src/$p/$p.csproj" -c Release -o publish
+            if ($LASTEXITCODE -ne 0) { throw "Publish failed: $p" }
+          }
+
+      - name: Hashes and release notes
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item publish/IntuneClientReport.exe, publish/IntunePolicyCompare.exe dist/
+          $sums = Get-ChildItem dist/*.exe | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $($_.Name)"
+          }
+          $sums | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          $sums | Write-Host
+
+          # Section "## [x.y.z] ..." of CHANGELOG.md up to the next "## [" heading.
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $start = [array]::FindIndex([string[]]$lines, [Predicate[string]]{ param($l) $l -match "^## \[$([regex]::Escape($env:VERSION))\]" })
+          if ($start -lt 0) { throw "CHANGELOG.md has no section for $env:VERSION." }
+          $end = [array]::FindIndex([string[]]$lines, $start + 1, [Predicate[string]]{ param($l) $l -match '^## \[|^\[[^\]]+\]:\s' })
+          if ($end -lt 0) { $end = $lines.Count }
+          $notes = @($lines[($start + 1)..($end - 1)]) + '' + '**SHA256**' + '```' + $sums + '```'
+          $notes | Set-Content release-notes.md -Encoding utf8
+
+      - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          gh release create $env:TAG_NAME dist/IntuneClientReport.exe dist/IntunePolicyCompare.exe dist/SHA256SUMS.txt `
+            --repo $env:GITHUB_REPOSITORY --title "Intune Client Report $env:VERSION" --notes-file release-notes.md --verify-tag
+          if ($LASTEXITCODE -ne 0) { throw 'gh release create failed.' }
+
+      - name: Upload EXEs (manual run)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: IntuneTools-${{ env.VERSION }}
+          path: dist/
