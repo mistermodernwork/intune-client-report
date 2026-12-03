@@ -64,7 +64,7 @@ public static class SearchMatcher
 public sealed class SettingSearchIndex
 {
     private static readonly string[] NameColumns = { "Setting", "Check", "Policy", "PolicyName", "AppId", "PolicyId", "ProviderID", "Issue", "Message", "Type" };
-    private static readonly string[] ValueColumns = { "Value", "Result", "State", "Level", "Severity", "Detail", "EnforcementState" };
+    private static readonly string[] ValueColumns = { "Value", "Result", "State", "Code", "Level", "Severity", "Detail", "EnforcementState" };
     private static readonly string[] SourceColumns = { "Sources", "Source", "Provider", "Log" };
 
     private readonly List<Entry> entries = new();
@@ -171,7 +171,7 @@ public sealed class SettingSearchIndex
         return new Entry
         {
             NameFields = names.Where(s => s.Length > 0).ToArray(),
-            ValueFields = new[] { value, source }.Where(s => s.Length > 0).ToArray(),
+            ValueFields = new[] { value, source, row["Reason"] }.Where(s => s.Length > 0).ToArray(),   // "Search in values" also finds error reasons
             Result = new SearchResult
             {
                 Category = section.Title,
@@ -202,6 +202,8 @@ public sealed class SettingSearchIndex
                 return RowState.Conflict;
             case Sections.Errors:
                 return RowState.Error;
+            case Sections.ImeErrors:
+                return row["Level"] == "Warning" ? RowState.Warning : RowState.Error;
             case Sections.Compliance:
                 return row["State"].Length > 0 ? row["State"] : row["Met"] == "False" ? RowState.Warning : RowState.Ok;   // not met, no policy export says it is required
             case Sections.PolicyMap:

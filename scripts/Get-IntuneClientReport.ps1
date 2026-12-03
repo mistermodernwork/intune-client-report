@@ -32,6 +32,15 @@
     Result code table (data/mdm-error-codes.json) for Errors.Reason / Hint. IntuneClientReport.exe
     passes its embedded copy. Without it, reasons come from the Windows message for the code.
 
+.PARAMETER ImeLogPath
+    Folder with the Intune Management Extension logs (default %ProgramData%\Microsoft\IntuneManagementExtension\Logs).
+    Errors and failure codes from all IME logs (IntuneManagementExtension, AppWorkload, AgentExecutor,
+    HealthScripts, ...) of the last -Days days go to ImeErrors, with Reason and Hint.
+
+.PARAMETER ImeLogOnly
+    Only read the IME logs and write { ImeErrors, AppNames } as JSON to stdout. No admin check, no files.
+    Example: .\Get-IntuneClientReport.ps1 -ImeLogOnly -ImeLogPath C:\Temp\IMELogs -Days 30
+
 .PARAMETER CatalogPath
     Settings catalog JSON (tools/Update-SettingCatalog.ps1) for friendly names and descriptions.
     Default: ..\data\settings-catalog.json next to the script. IntuneClientReport.exe passes its
@@ -44,7 +53,7 @@
 
 .NOTES
     Author : MisterModernWork
-    Version: 1.2.0 (2026-12-03)
+    Version: 1.3.0 (2026-12-03)
     Requires: Windows PowerShell 5.1+ / PowerShell 7, run as administrator
 #>
 [CmdletBinding()]
@@ -53,10 +62,17 @@ param(
     [int]$Days = 7,
     [switch]$ResolveWithGraph,
     [switch]$IncludeMdmDiag,
-    [string]$CatalogPath = (Join-Path $PSScriptRoot '..\data\settings-catalog.json'),
-    [string]$ErrorCodesPath = (Join-Path $PSScriptRoot '..\data\mdm-error-codes.json'),
+    [string]$CatalogPath,
+    [string]$ErrorCodesPath,
+    [string]$ImeLogPath = (Join-Path $env:ProgramData 'Microsoft\IntuneManagementExtension\Logs'),
+    [switch]$ImeLogOnly,
     [switch]$NoOpen
 )
+
+# Defaults here, not in param(): Windows PowerShell 5.1 leaves $PSScriptRoot empty in parameter defaults with -File.
+$scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+if (-not $CatalogPath) { $CatalogPath = Join-Path $scriptDir '..\data\settings-catalog.json' }
+if (-not $ErrorCodesPath) { $ErrorCodesPath = Join-Path $scriptDir '..\data\mdm-error-codes.json' }
 
 #region Helpers
 function Test-IsAdmin {
@@ -86,6 +102,164 @@ function ConvertTo-HtmlSection {
     "<h2>$Title</h2>$n$body"
 }
 #endregion
+
+#region Result codes and Intune Management Extension logs (no admin needed: also used by -ImeLogOnly)
+$errCodes = $null
+if ($ErrorCodesPath -and (Test-Path -LiteralPath $ErrorCodesPath)) {
+    $errCodes = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $ErrorCodesPath)) | ConvertFrom-Json
+}
+function ConvertFrom-HexText { param([string]$Text) [Convert]::ToUInt32(($Text -replace '^0x', ''), 16) }
+function Get-TableEntry {
+    param($Table, [string]$Key)
+    if (-not $Table) { return $null }
+    $p = $Table.PSObject.Properties | Where-Object { $_.Name -eq $Key } | Select-Object -First 1
+    if ($p) { return $p.Value }
+    return $null
+}
+function Get-ErrorReason {
+    # Mirrors IntuneTools.Shared.ErrorCodes.Explain(uint): installer exit code (0-65535), documented code,
+    # SyncML status (Intune: 0x87D10000 + status), code family, then the Windows message for the code.
+    param([uint32]$Code)
+    $hex = '0x{0:X8}' -f $Code
+    $syncml = $null; $meaning = ''; $hint = ''
+    if ($errCodes) {
+        if ($Code -le 65535) {
+            $x = Get-TableEntry $errCodes.exitCodes "$Code"
+            if ($x) { return [pscustomobject]@{ SyncML = $null; Reason = "$($x.meaning)"; Hint = "$($x.hint)"; Kind = 'exitcode' } }
+        }
+        foreach ($r in @($errCodes.syncmlRanges)) {
+            if ($Code -ge (ConvertFrom-HexText $r.first) -and $Code -le (ConvertFrom-HexText $r.last)) { $syncml = [int]($Code - (ConvertFrom-HexText $r.base)) }
+        }
+        $known = Get-TableEntry $errCodes.codes $hex
+        if ($known) { return [pscustomobject]@{ SyncML = $syncml; Reason = "$($known.meaning)"; Hint = "$($known.hint)"; Kind = 'table' } }
+        if ($null -ne $syncml) {
+            $s = Get-TableEntry $errCodes.syncml "$syncml"
+            if ($s) { return [pscustomobject]@{ SyncML = $syncml; Reason = "SyncML ${syncml}: $($s.meaning)"; Hint = "$($s.hint)"; Kind = 'syncml' } }
+        }
+        $fam = @($errCodes.facilities) | Where-Object { ($Code -band (ConvertFrom-HexText $_.mask)) -eq (ConvertFrom-HexText $_.value) } | Select-Object -First 1
+        if ($fam) { $meaning = "$($fam.meaning)"; $hint = "$($fam.hint)" }
+    }
+    $kind = if ($meaning) { 'facility' } else { 'windows' }
+    # HRESULT_FROM_WIN32 (0x8007xxxx): the Win32 code is in the low word
+    $lookup = if (($Code -band 4294901760) -eq 2147942400) { [int]($Code -band 0xFFFF) } else { [BitConverter]::ToInt32([BitConverter]::GetBytes($Code), 0) }
+    $win = ([ComponentModel.Win32Exception]::new($lookup)).Message
+    if ($win -and $win -notmatch '^Unknown error') { $meaning = ("$meaning " + $win.Trim().TrimEnd('.') + '.').Trim() }
+    if (-not $meaning) {
+        $kind = 'unknown'
+        $meaning = if ($Code -le 65535) { "Exit code $Code (defined by the installer or script)." } else { 'Unknown code.' }
+    }
+    [pscustomobject]@{ SyncML = $syncml; Reason = $meaning; Hint = $hint; Kind = $kind }
+}
+function Get-ImeErrorReason {
+    # Mirrors IntuneTools.Shared.ErrorCodes.ExplainImeMessage: result code in the text, known message
+    # pattern, .NET exception, else the area and the message itself.
+    param([string]$Message)
+    $code = $null; $codeText = ''
+    if ($Message -match '0x([0-9A-Fa-f]{8})\b') { $code = ConvertFrom-HexText $Matches[1]; $codeText = '0x{0:X8}' -f $code }
+    elseif ($Message -match '(?i)(lpExitCode|exit ?code|return ?code|error ?code|result ?code|hresult)\s*(?:is|=|:)?\s*\(?(-?\d{1,11})\b') {
+        $n = [int64]$Matches[2]
+        if ($n -ge 0 -and $n -le 65535) { $code = [uint32]$n; $codeText = "$n" }
+        elseif ($n -ge -2147483648 -and $n -le 4294967295) { $code = [uint32]($n -band 4294967295); $codeText = '0x{0:X8}' -f $code }
+    }
+    $why = if ($null -ne $code) { Get-ErrorReason $code } else { $null }
+    $pat = $null
+    if ($errCodes) { $pat = @($errCodes.imeLogPatterns) | Where-Object { $Message -match "(?i)$($_.pattern)" } | Select-Object -First 1 }
+    $exType = ''; $exText = ''
+    if ($Message -cmatch '([A-Za-z_][\w\.]*Exception)(?::\s*([^\r\n]{1,200}))?') { $exType = $Matches[1].Split('.')[-1]; $exText = "$($Matches[2])".Trim() }
+
+    $source = if ($why) { 'code' } elseif ($pat) { 'pattern' } elseif ($exType) { 'exception' } else { 'text' }
+    if ($why -and $why.Kind -in 'exitcode', 'table', 'syncml') { $reason = $why.Reason; $hint = if ($why.Hint) { $why.Hint } elseif ($pat) { "$($pat.hint)" } else { '' } }
+    elseif ($pat) { $reason = "$($pat.meaning)"; if ($why) { $reason += " ($codeText`: $($why.Reason))" }; $hint = if ($pat.hint) { "$($pat.hint)" } elseif ($why) { $why.Hint } else { '' } }
+    elseif ($why) { $reason = $why.Reason; $hint = $why.Hint }
+    elseif ($exType) { $reason = if ($exText) { "$exText ($exType)" } else { $exType }; $hint = '' }
+    else {
+        $tag = if ($Message -match '^\s*\[([^\]]+)\]') { $Matches[1] } else { '' }
+        $area = switch -Regex ($tag) { 'Win32App' { 'Win32 app' } 'PowerShell|AgentExecutor' { 'PowerShell script' } '^HS|Health' { 'Remediation script' } default { 'Intune Management Extension' } }
+        $short = (($Message -replace '^\s*(\[[^\]]*\]\s*)+', '') -replace '\s+', ' ').Trim()
+        if ($short.Length -gt 200) { $short = $short.Substring(0, 200) + '…' }
+        $reason = "$area error: $short"; $hint = ''
+    }
+    if ($null -eq $hint) { $hint = '' }
+    [pscustomobject]@{ Code = $codeText; Reason = "$reason"; Hint = "$hint"; Source = $source; IsSuccess = ($why -and $why.Kind -eq 'exitcode' -and $code -in 0, 1707, 3010, 1641) }
+}
+function Read-ImeLogEntry {
+    # CMTrace format: <![LOG[message]LOG]!><time="HH:mm:ss.fff" date="M-d-yyyy" component="..." type="1|2|3" ...>
+    # Messages may span lines. The IME keeps its logs open: read with FileShare ReadWrite.
+    param([string]$Folder, [datetime]$Since, [hashtable]$AppNames)
+    $names = '^_?(IntuneManagementExtension|AppWorkload|AppActionProcessor|AgentExecutor|HealthScripts|ClientHealth|ClientCertCheck|DeviceHealthMonitoring|Sensor|Win32AppInventory)(-\d{8}-\d{6})?\.log$'
+    $tail = [regex]'\]LOG\]!><time="(?<t>\d{1,2}:\d{2}:\d{2})[^"]*"\s+date="(?<d>\d{1,2}-\d{1,2}-\d{4})"\s+component="(?<c>[^"]*)"[^>]*?type="(?<ty>\d)"'
+    foreach ($f in Get-ChildItem -LiteralPath $Folder -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object Name -match $names) {
+        $log = ($f.BaseName -replace '^_', '') -replace '-\d{8}-\d{6}$', ''
+        try {
+            $fs = [IO.FileStream]::new($f.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+            $sr = [IO.StreamReader]::new($fs)
+            try {
+                $buf = $null
+                while ($null -ne ($line = $sr.ReadLine())) {
+                    $start = $line.IndexOf('<![LOG[')
+                    if ($start -ge 0) { $buf = $line.Substring($start + 7) } elseif ($null -ne $buf) { $buf += "`n" + $line } else { continue }
+                    $end = $buf.IndexOf(']LOG]!>')
+                    if ($end -lt 0) { continue }
+                    $msg = $buf.Substring(0, $end); $m = $tail.Match($buf.Substring($end)); $buf = $null
+                    if (-not $m.Success) { continue }
+                    $i = $msg.IndexOf('Get policies = [')
+                    if ($i -ge 0) {
+                        # Assign first: Windows PowerShell 5.1 emits a JSON array as one object
+                        $policies = try { $msg.Substring($i + 15) | ConvertFrom-Json } catch { $null }
+                        foreach ($p in $policies) {
+                            if ($p.Id -and $p.Name) { $AppNames["$($p.Id)".ToLowerInvariant()] = "$($p.Name)" }
+                        }
+                        continue
+                    }
+                    $time = [datetime]::MinValue
+                    if (-not [datetime]::TryParseExact("$($m.Groups['d'].Value) $($m.Groups['t'].Value)", 'M-d-yyyy H:mm:ss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$time)) { continue }
+                    if ($time -lt $Since) { continue }
+                    [pscustomobject]@{ Time = $time; Log = $log; Component = $m.Groups['c'].Value; Type = [int]$m.Groups['ty'].Value; Message = $msg.Trim() }
+                }
+            } finally { $sr.Dispose(); $fs.Dispose() }
+        } catch { Write-Verbose "IME log $($f.Name): $($_.Exception.Message)" }
+    }
+}
+function ConvertTo-ImeErrorList {
+    # Errors (type 3) always; warnings only with a failure code or an exception; info lines only with a failure code.
+    param($Entries, [hashtable]$AppNames, [string[]]$KnownIds)
+    $known = @{}; foreach ($k in $KnownIds) { if ($k) { $known[$k.ToLowerInvariant()] = $true } }
+    $rows = foreach ($e in $Entries) {
+        $why = Get-ImeErrorReason $e.Message
+        $hasCode = $why.Code -and -not $why.IsSuccess
+        if ($e.Type -eq 3) { $level = 'Error' }
+        elseif ($e.Type -eq 2 -and ($hasCode -or $why.Source -eq 'exception')) { $level = 'Warning' }
+        elseif ($e.Type -eq 1 -and $hasCode -and $why.Code -match '^(0x8|0xC|[1-9])') { $level = 'Error' }
+        else { continue }
+        $ids = @([regex]::Matches($e.Message, '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}') | ForEach-Object { $_.Value.ToLowerInvariant() })
+        $id = @($ids | Where-Object { $known[$_] -or $AppNames[$_] }) | Select-Object -First 1
+        if (-not $id -and $e.Message -match '(?i)(app|policy|script)\s*(id)?\s*[:=]?\s*\(?\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})') { $id = $Matches[3].ToLowerInvariant() }
+        $text = ($e.Message -replace '\s+', ' ').Trim()
+        if ($text.Length -gt 400) { $text = $text.Substring(0, 400) + '…' }
+        [pscustomobject]@{
+            Time = $e.Time; Log = $e.Log; Component = $e.Component; Level = $level; AppId = "$id"
+            Name = if ($id -and $AppNames[$id]) { $AppNames[$id] } else { '' }
+            Code = $why.Code; Reason = $why.Reason; Hint = $why.Hint; Message = $text
+            Key = "$($e.Log)|$id|$($why.Code)|" + (($text -replace '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', '{id}') -replace '\d+', '#')
+        }
+    }
+    @($rows | Group-Object Key | ForEach-Object {
+        $f = $_.Group | Sort-Object Time -Descending | Select-Object -First 1
+        [pscustomobject]@{
+            LastSeen = ConvertTo-ReportDate $f.Time; Count = $_.Count; Log = $f.Log; Component = $f.Component; Level = $f.Level
+            AppId = $f.AppId; Name = $f.Name; Code = $f.Code; Reason = $f.Reason; Hint = $f.Hint; Message = $f.Message
+        }
+    } | Sort-Object LastSeen -Descending | Select-Object -First 300)
+}
+#endregion
+
+if ($ImeLogOnly) {
+    # IME log errors only (helpdesk, tests): no admin check, nothing written; JSON on stdout.
+    $names = @{}
+    $entries = @(Read-ImeLogEntry -Folder $ImeLogPath -Since (Get-Date).AddDays(-$Days) -AppNames $names)
+    [pscustomobject]@{ ImeErrors = @(ConvertTo-ImeErrorList -Entries $entries -AppNames $names -KnownIds @($names.Keys)); AppNames = $names } | ConvertTo-Json -Depth 4
+    return
+}
 
 if (-not (Test-IsAdmin)) { throw 'Run this script as administrator.' }
 $null = New-Item -ItemType Directory -Path $OutputPath -Force
@@ -318,37 +492,6 @@ if ($conflicts.Count) { $issues.Add([pscustomobject]@{Area='Policy';Severity='Me
 #endregion
 
 #region 5. MDM / Entra / IME errors from event logs (structured: CSP URI, command, result code, reason)
-$errCodes = $null
-if ($ErrorCodesPath -and (Test-Path -LiteralPath $ErrorCodesPath)) {
-    $errCodes = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $ErrorCodesPath)) | ConvertFrom-Json
-}
-function ConvertFrom-HexText { param([string]$Text) [Convert]::ToUInt32(($Text -replace '^0x', ''), 16) }
-function Get-ErrorReason {
-    # Mirrors IntuneTools.Shared.ErrorCodes.Explain(uint): documented code, SyncML status
-    # (Intune: 0x87D10000 + status), code family, then the Windows message for the code.
-    param([uint32]$Code)
-    $hex = '0x{0:X8}' -f $Code
-    $syncml = $null; $meaning = ''; $hint = ''
-    if ($errCodes) {
-        foreach ($r in @($errCodes.syncmlRanges)) {
-            if ($Code -ge (ConvertFrom-HexText $r.first) -and $Code -le (ConvertFrom-HexText $r.last)) { $syncml = [int]($Code - (ConvertFrom-HexText $r.base)) }
-        }
-        $known = $errCodes.codes.PSObject.Properties | Where-Object { $_.Name -eq $hex } | Select-Object -First 1
-        if ($known) { return [pscustomobject]@{ SyncML = $syncml; Reason = "$($known.Value.meaning)"; Hint = "$($known.Value.hint)" } }
-        if ($null -ne $syncml) {
-            $s = $errCodes.syncml.PSObject.Properties | Where-Object { $_.Name -eq "$syncml" } | Select-Object -First 1
-            if ($s) { return [pscustomobject]@{ SyncML = $syncml; Reason = "SyncML ${syncml}: $($s.Value.meaning)"; Hint = "$($s.Value.hint)" } }
-        }
-        $fam = @($errCodes.facilities) | Where-Object { ($Code -band (ConvertFrom-HexText $_.mask)) -eq (ConvertFrom-HexText $_.value) } | Select-Object -First 1
-        if ($fam) { $meaning = "$($fam.meaning)"; $hint = "$($fam.hint)" }
-    }
-    # HRESULT_FROM_WIN32 (0x8007xxxx): the Win32 code is in the low word
-    $lookup = if (($Code -band 4294901760) -eq 2147942400) { [int]($Code -band 0xFFFF) } else { [BitConverter]::ToInt32([BitConverter]::GetBytes($Code), 0) }
-    $win = ([ComponentModel.Win32Exception]::new($lookup)).Message
-    if ($win -and $win -notmatch '^Unknown error') { $meaning = ("$meaning " + $win.Trim()).Trim() }
-    if (-not $meaning) { $meaning = 'Unknown code.' }
-    [pscustomobject]@{ SyncML = $syncml; Reason = $meaning; Hint = $hint }
-}
 function ConvertTo-ErrorRecord {
     # Reads the event's structured data (language independent): CSP URI, enrollment, command, result code.
     param($WinEvent, [string]$LogName)
@@ -474,59 +617,80 @@ $notMet = @($compliance | Where-Object Met -eq 'False')
 if ($notMet.Count) { $issues.Add([pscustomobject]@{Area='Compliance';Severity='Medium';Issue="Not met locally: $(($notMet | ForEach-Object Check) -join ', ')"}) }
 #endregion
 
-#region 6. Intune Management Extension – Win32 apps & scripts
+#region 6. Intune Management Extension – Win32 apps, scripts and log errors (all with a readable reason)
 $imeRoot = 'HKLM:\SOFTWARE\Microsoft\IntuneManagementExtension'
+$appIds = @(foreach ($u in Get-ChildItem "$imeRoot\Win32Apps" -ErrorAction SilentlyContinue) { Get-ChildItem $u.PSPath -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName } })
+$scriptIds = @(foreach ($u in Get-ChildItem "$imeRoot\Policies" -ErrorAction SilentlyContinue) { Get-ChildItem $u.PSPath -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName } })
 # App names are not in the registry; the IME logs contain the app policies ("Get policies = [...]").
 $appNames = @{}
-$imeLogDir = Join-Path $env:ProgramData 'Microsoft\IntuneManagementExtension\Logs'
-foreach ($f in Get-ChildItem $imeLogDir -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object Name -match '^_?(AppWorkload|IntuneManagementExtension)') {
-    try {
-        # IME keeps its logs open: read with FileShare ReadWrite
-        $fs = [IO.FileStream]::new($f.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-        $sr = [IO.StreamReader]::new($fs)
-        try {
-            while ($null -ne ($line = $sr.ReadLine())) {
-                $i = $line.IndexOf('Get policies = [')
-                if ($i -lt 0) { continue }
-                $j = $line.IndexOf(']LOG]!>', $i)
-                $text = if ($j -gt $i) { $line.Substring($i + 15, $j - $i - 15) } else { $line.Substring($i + 15) }
-                foreach ($p in @(try { $text | ConvertFrom-Json } catch { @() })) {
-                    if ($p.Id -and $p.Name) { $appNames["$($p.Id)".ToLowerInvariant()] = "$($p.Name)" }
-                }
-            }
-        } finally { $sr.Dispose(); $fs.Dispose() }
-    } catch { Write-Verbose "IME log $($f.Name): $($_.Exception.Message)" }
+$imeEntries = @(Read-ImeLogEntry -Folder $ImeLogPath -Since $since -AppNames $appNames)
+$report.ImeErrors = @(ConvertTo-ImeErrorList -Entries $imeEntries -AppNames $appNames -KnownIds ($appIds + $scriptIds))
+$lastLogError = @{}
+foreach ($e in $report.ImeErrors) { if ($e.AppId -and -not $lastLogError.ContainsKey($e.AppId)) { $lastLogError[$e.AppId] = $e } }
+function Get-LogDetail { param([string]$Id) $e = $lastLogError["$Id".ToLowerInvariant()]; if ($e) { "$($e.LastSeen) $($e.Code) $($e.Reason)".Trim() } else { '' } }
+function Get-StateText {
+    # IME enforcement state (undocumented): exact value from the table, else its family (thousands)
+    param($State)
+    if ($null -eq $State -or "$State" -eq '') { return '' }
+    $t = if ($errCodes) { $errCodes.imeEnforcementStates } else { $null }
+    $exact = Get-TableEntry $t "$State"
+    if ($exact) { return "$exact" }
+    $fam = Get-TableEntry $(if ($t) { $t.families } else { $null }) "$([math]::Floor([double]$State / 1000))"
+    if ($fam) { return "$fam" }
+    switch ([math]::Floor([double]$State / 1000)) { 1 {'Installed'} 2 {'In progress'} 3 {'Requirements not met'} 5 {'Error'} default {"$State"} }
 }
+
 $apps = foreach ($u in Get-ChildItem "$imeRoot\Win32Apps" -ErrorAction SilentlyContinue | Where-Object PSChildName -match '^S-1-|^0{8}') {
     foreach ($a in Get-ChildItem $u.PSPath -ErrorAction SilentlyContinue | Where-Object PSChildName -match '^[0-9a-f\-]{36}') {
-        $msg = (Get-ItemProperty $a.PSPath -ErrorAction SilentlyContinue).EnforcementStateMessage
+        $props = Get-ItemProperty $a.PSPath -ErrorAction SilentlyContinue
+        $msg = $props.EnforcementStateMessage; $cmsg = $props.ComplianceStateMessage
         if (-not $msg) {
             $sub = Get-ChildItem $a.PSPath -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($sub) { $msg = (Get-ItemProperty $sub.PSPath -ErrorAction SilentlyContinue).EnforcementStateMessage }
+            if ($sub) { $sp = Get-ItemProperty $sub.PSPath -ErrorAction SilentlyContinue; $msg = $sp.EnforcementStateMessage; if (-not $cmsg) { $cmsg = $sp.ComplianceStateMessage } }
         }
         $j = try { $msg | ConvertFrom-Json } catch { $null }
+        $c = try { $cmsg | ConvertFrom-Json } catch { $null }
+        $state = if ($j) { $j.EnforcementState } else { $null }
+        $code = if ($j -and $null -ne $j.ErrorCode) { [int64]$j.ErrorCode } else { 0 }
+        $why = if ($code -ne 0) { Get-ErrorReason ([uint32]($code -band 4294967295)) } else { $null }
+        $applic = if ($c -and $null -ne $c.Applicability) { "$($c.Applicability)" } else { '' }
+        $result = Get-StateText $state
+        $reason = if ($why) { $why.Reason } elseif ($applic -and $applic -ne '0') { "Not applicable: requirement rules not met on this device (IME applicability $applic)." } elseif ($result -eq 'Error') { 'Failed without an error code: see LogDetail and the IME log errors.' } else { '' }
         [pscustomobject]@{
             User             = $u.PSChildName
             AppId            = $a.PSChildName
             Name             = $appNames["$($a.PSChildName)".ToLowerInvariant()]
-            EnforcementState = $j.EnforcementState
-            ErrorCode        = $j.ErrorCode
-            Reason           = if ($j.ErrorCode -and [int64]$j.ErrorCode -ne 0) { (Get-ErrorReason ([uint32]([int64]$j.ErrorCode -band 4294967295))).Reason } else { '' }
-            Result           = switch ($j.EnforcementState) { 1000 {'Installed'} 1003 {'Received'} 2000 {'In progress'} 3000 {'Requirements not met'} 4000 {'Not applicable'} 5000 {'Error'} 5999 {'Error'} default {"$($j.EnforcementState)"} }
+            EnforcementState = $state
+            ErrorCode        = $code
+            Result           = $result
+            Reason           = $reason
+            Hint             = if ($why) { $why.Hint } else { '' }
+            Applicability    = $applic
+            LogDetail        = Get-LogDetail $a.PSChildName
         }
     }
 }
 $report.Win32Apps = @($apps)
-$failedApps = @($apps | Where-Object { $_.EnforcementState -ge 5000 })
-if ($failedApps.Count) { $issues.Add([pscustomobject]@{Area='Apps';Severity='Medium';Issue="$($failedApps.Count) Win32 app(s) in error state"}) }
+$failedApps = @($apps | Where-Object { $_.Result -eq 'Error' })
+if ($failedApps.Count) { $issues.Add([pscustomobject]@{Area='Apps';Severity='Medium';Issue="$($failedApps.Count) Win32 app(s) in error state (see Win32 Apps: Reason, Hint)"}) }
 
 $scripts = foreach ($u in Get-ChildItem "$imeRoot\Policies" -ErrorAction SilentlyContinue) {
     foreach ($s in Get-ChildItem $u.PSPath -ErrorAction SilentlyContinue) {
         $p = Get-ItemProperty $s.PSPath -ErrorAction SilentlyContinue
-        [pscustomobject]@{ User=$u.PSChildName; PolicyId=$s.PSChildName; Result=$p.Result; ErrorCode=$p.ErrorCode; LastExecution=(ConvertTo-ReportDate $p.LastUpdatedTimeUtc) }
+        $code = if ($null -ne $p.ErrorCode -and "$($p.ErrorCode)" -match '^-?\d+$') { [int64]$p.ErrorCode } else { 0 }
+        $why = if ($code -ne 0) { Get-ErrorReason ([uint32]($code -band 4294967295)) } else { $null }
+        [pscustomobject]@{
+            User = $u.PSChildName; PolicyId = $s.PSChildName; Result = $p.Result; ErrorCode = $p.ErrorCode
+            Reason = if ($why) { $why.Reason } elseif ("$($p.Result)" -match 'Fail|Error') { 'Failed without an error code: see LogDetail and the IME log errors (AgentExecutor).' } else { '' }
+            Hint = if ($why) { $why.Hint } else { '' }
+            LastExecution = (ConvertTo-ReportDate $p.LastUpdatedTimeUtc)
+            LogDetail = Get-LogDetail $s.PSChildName
+        }
     }
 }
 $report.Scripts = @($scripts)
+$imeErrorCount = @($report.ImeErrors | Where-Object Level -eq 'Error').Count
+if ($imeErrorCount) { $issues.Add([pscustomobject]@{Area='IME';Severity='Medium';Issue="$imeErrorCount error(s) in the Intune Management Extension logs (see IME log errors: Reason, Hint)"}) }
 $imeSvc = Get-Service IntuneManagementExtension -ErrorAction SilentlyContinue
 if (-not $imeSvc) { $issues.Add([pscustomobject]@{Area='IME';Severity='Low';Issue='Intune Management Extension not installed'}) }
 elseif ($imeSvc.Status -ne 'Running') { $issues.Add([pscustomobject]@{Area='IME';Severity='Medium';Issue="IME service is $($imeSvc.Status)"}) }
@@ -622,6 +786,7 @@ $sections = @(
     ConvertTo-HtmlSection 'Errors (MDM / AAD / Device Registration)' ($report.Errors | Select-Object LastSeen, Count, Log, Id, Area, Setting, Command, Result, SyncML, Reason, Hint, Source, Message) 'Reason and Hint come from the result code (SyncML status, MDM/Intune code table, Windows message).'
     ConvertTo-HtmlSection 'Compliance (checked locally)' $report.Compliance 'Names are the Intune compliance policy properties. Met = the requirement would be fulfilled if the policy requires it.'
     ConvertTo-HtmlSection 'Win32 Apps (IME)'   $apps
+    ConvertTo-HtmlSection 'IME log errors' ($report.ImeErrors | Select-Object LastSeen, Count, Log, Level, Name, AppId, Code, Reason, Hint, Message) 'From the Intune Management Extension logs. Reason: result code, known message, exception or the message itself.' 
     ConvertTo-HtmlSection 'PowerShell Scripts (IME)' $scripts
     ConvertTo-HtmlSection 'Applied CSP Policies' ($report.AppliedPolicies | Select-Object Scope, Area, Setting, FriendlyName, Value, Sources, PolicyName, State, LastError) 'Source = enrollment that wrote the value. Policy names: IntuneClientReport.exe with exported policies in a policies folder, or -ResolveWithGraph.'
 )

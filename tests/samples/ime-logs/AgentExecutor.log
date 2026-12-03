@@ -1,0 +1,2 @@
+<![LOG[Script bbbbbbbb-0000-0000-0000-000000000001 failed with exit code: 1]LOG]!><time="09:10:00.1234567" date="12-3-2026" component="AgentExecutor" context="" type="3" thread="12" file="">
+<![LOG[ExecutionPolicy check: the script is not digitally signed]LOG]!><time="09:11:00.1234567" date="12-3-2026" component="AgentExecutor" context="" type="3" thread="12" file="">

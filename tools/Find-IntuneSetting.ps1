@@ -69,6 +69,7 @@ $SectionList = @(
     @{ Key = 'PolicyMap';         Title = 'Policies (local)';        IsArray = $true  }
     @{ Key = 'GraphPolicyStates'; Title = 'Intune Policies (Graph)'; IsArray = $true  }
     @{ Key = 'Errors';            Title = 'Errors';                  IsArray = $true  }
+    @{ Key = 'ImeErrors';         Title = 'IME log errors';          IsArray = $true  }
     @{ Key = 'Compliance';        Title = 'Compliance';              IsArray = $true  }
     @{ Key = 'Win32Apps';         Title = 'Win32 Apps';              IsArray = $true  }
     @{ Key = 'Scripts';           Title = 'Scripts';                 IsArray = $true  }
@@ -78,7 +79,7 @@ $SectionList = @(
     @{ Key = 'Hardware';          Title = 'Hardware';                IsArray = $false }
 )
 $NameColumns   = 'Setting', 'Check', 'Policy', 'PolicyName', 'AppId', 'PolicyId', 'ProviderID', 'Issue', 'Message', 'Type'
-$ValueColumns  = 'Value', 'Result', 'State', 'Level', 'Severity', 'Detail', 'EnforcementState'
+$ValueColumns  = 'Value', 'Result', 'State', 'Code', 'Level', 'Severity', 'Detail', 'EnforcementState'
 $SourceColumns = 'Sources', 'Source', 'Provider', 'Log'
 $Inv = [Globalization.CultureInfo]::InvariantCulture
 $OIC = [StringComparison]::OrdinalIgnoreCase
@@ -184,6 +185,7 @@ function Get-RowState {
         }
         'Conflicts' { return 'Conflict' }
         'Errors'    { return 'Error' }
+        'ImeErrors' { if ((Get-RowCell $Row 'Level') -ceq 'Warning') { return 'Warning' }; return 'Error' }
         'Compliance' { $s = Get-RowCell $Row 'State'; if ($s.Length -gt 0) { return $s }; if ((Get-RowCell $Row 'Met') -eq 'False') { return 'Warning' }; return 'OK' }
         'PolicyMap' {
             $n = @{}; foreach ($c in 'Errors', 'Conflicts', 'Missing', 'Different') { $v = 0; [void][int]::TryParse((Get-RowCell $Row $c), [ref]$v); $n[$c] = $v }
@@ -307,7 +309,7 @@ $all = foreach ($file in $files) {
             $names = @($setting, $leaf, $displayName, $displayName.Replace(' ', ''), $cspPath)
             $names += @((Get-RowCell $row 'PolicyName') -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             if ($cat) { $names += $cat.Keywords }
-            $hit = (Test-TermMatch $term $Exact.IsPresent $names) -or ($InValues -and (Test-TermMatch $term $Exact.IsPresent @($value, $source)))
+            $hit = (Test-TermMatch $term $Exact.IsPresent $names) -or ($InValues -and (Test-TermMatch $term $Exact.IsPresent @($value, $source, (Get-RowCell $row 'Reason'))))
             if (-not $hit) { continue }
 
             [pscustomobject]@{
