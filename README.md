@@ -1,6 +1,6 @@
 # Intune Client Report
 
-![version](https://img.shields.io/badge/version-1.0.0-blue) ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-1.1.0-blue) ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4) ![license](https://img.shields.io/badge/license-MIT-green)
 
 **gpresult for Intune.** Two portable Windows tools (single EXE each, no .NET install needed):
 
