@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared by IntuneClientReport and IntunePolicyCompare: JSON model, loader, normalizer,
+       settings catalog, search, diff engine and exporters. No external packages. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AssemblyName>IntuneTools.Shared</AssemblyName>
+    <RootNamespace>IntuneTools.Shared</RootNamespace>
+  </PropertyGroup>
+
+</Project>

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     "gpresult for Intune" – local client report of MDM/Intune policies, providers, conflicts,
     failures, Entra join/PRT state, IME apps/scripts and hardware info.
@@ -31,7 +31,7 @@
     .\Get-IntuneClientReport.ps1 -ResolveWithGraph -Days 14
 
 .NOTES
-    Author : Suhsmi Suresh
+    Author : MisterModernWork
     Version: 1.0.0 (2026-12-03)
     Requires: Windows PowerShell 5.1+ / PowerShell 7, run as administrator
 #>
