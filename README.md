@@ -42,6 +42,7 @@ Get both EXEs and `SHA256SUMS.txt` from the [latest release](https://github.com/
 
 ```powershell
 Get-FileHash .\IntuneClientReport.exe -Algorithm SHA256   # compare with SHA256SUMS.txt
+gh attestation verify .\IntuneClientReport.exe --repo mistermodernwork/intune-client-report   # built by this repo's release workflow
 ```
 
 ## Usage
@@ -58,6 +59,19 @@ The collector also runs on its own (Windows PowerShell 5.1 or PowerShell 7, as a
 .\scripts\Get-IntuneClientReport.ps1 -IncludeMdmDiag
 .\scripts\Get-IntuneClientReport.ps1 -ResolveWithGraph -Days 14
 ```
+
+### Whole fleet (headless, Intune)
+```cmd
+IntuneClientReport.exe --collect --out C:\Reports [--redact]
+```
+Deploy the EXE as a Win32 app and run [`scripts/intune/Invoke-IntuneClientReportCollection.ps1`](scripts/intune/Invoke-IntuneClientReportCollection.ps1) as a remediation: one current JSON per device on a share or in Azure Blob, plus a one-line summary per device in the Intune portal. See [docs/deployment.md](docs/deployment.md).
+
+### Share a report safely
+**Save redacted copy…** in the report GUI, or
+```cmd
+IntunePolicyCompare.exe --redact report.json
+```
+replaces computer name, serial, device/enrollment ids, UPNs, user SIDs, profile paths and the tenant name with stable placeholders. Settings and values stay, so vendors and support can still work with it.
 
 ### Search report JSON files without the GUI
 ```powershell
@@ -104,10 +118,11 @@ src/IntuneClientReport/    report GUI (WinForms), embeds the collector and the c
 src/IntunePolicyCompare/   compare GUI + CLI
 src/Shared/                report model, catalog, search, diff engine, exports
 scripts/                   Get-IntuneClientReport.ps1 (collector)
+scripts/intune/            Invoke-IntuneClientReportCollection.ps1 (fleet collection, Intune remediation)
 tools/                     Find-IntuneSetting.ps1, Update-SettingCatalog.ps1
 data/                      settings-catalog.json, compare-ignore.json
 tests/                     xUnit tests, anonymized sample reports
-docs/                      architecture, JSON schema, setting search, compare
+docs/                      architecture, JSON schema, setting search, compare, deployment
 ```
 
 ## Documentation
@@ -115,15 +130,18 @@ docs/                      architecture, JSON schema, setting search, compare
 - [Report JSON schema](docs/json-schema.md)
 - [Setting search](docs/setting-search.md)
 - [Intune Policy Compare](docs/compare.md)
+- [Deployment at scale and data protection](docs/deployment.md)
+- [Security policy](SECURITY.md)
 
 ## Privacy
-Reports contain device data (computer name, serial number, UPN, tenant, device ID). Keep them inside your organization. Baselines written by Intune Policy Compare leave those identities out. Nothing is sent anywhere unless you use `-ResolveWithGraph` (reads from your own tenant).
+Reports contain device data (computer name, serial number, UPN, user SIDs, tenant, device ID). Keep them inside your organization and share only redacted copies (`--redact`, **Save redacted copy…**). Baselines written by Intune Policy Compare leave those identities out. Nothing is sent anywhere unless you use `-ResolveWithGraph` (reads from your own tenant) or the fleet script with a destination you configure. Details: [docs/deployment.md](docs/deployment.md#data-protection).
 
 ## Roadmap
 - [x] Global setting search (CSP name, Settings Catalog display name, CSP path, value) across all sections and in JSON
 - [x] Offline settings catalog for friendly names
 - [x] Intune Policy Compare: device vs device, baseline, before/after, N devices
 - [x] GitHub Actions release builds
+- [x] Headless fleet collection, redaction, build provenance attestation
 - [ ] Full Settings Catalog in the release build (generated in CI from a service principal)
 - [ ] Policy names for Settings Catalog profiles without per-setting device states
 - [ ] Code-signed EXEs
