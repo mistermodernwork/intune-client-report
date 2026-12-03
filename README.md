@@ -1,6 +1,6 @@
 # Intune Client Report
 
-![version](https://img.shields.io/badge/version-1.1.0-blue) ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-1.2.0-blue) ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4) ![license](https://img.shields.io/badge/license-MIT-green)
 
 **gpresult for Intune.** Two portable Windows tools (single EXE each, no .NET install needed):
 
@@ -15,6 +15,7 @@
 - Every applied MDM/CSP setting (`PolicyManager\current`, device **and** user scope) with the source that set it (Intune, other MDM, local), its CSP path, Settings Catalog display name and description.
 - **Global setting search**: type `AllowCamera`, `Update/DeferQualityUpdatesPeriodInDays`, "Allow Camera", "Quality update deferral period" or just `camera`. The search covers **all** sections and shows value, source, Intune policy name and state (OK / Conflict / Error). Catalog settings that exist but are not set on the device appear as grey "exists, not configured" rows. Double-click jumps to the row.
 - Conflicts: the same setting from several providers, and GPO + MDM overlap (co-management).
+- **Without a tenant sign-in**: failed settings with the CSP path, result code, SyncML status, reason and next step (e.g. `0x87D101F4` = SyncML 500); policy names, expected values and conflicts between policies from Intune "Export JSON" files in a `policies` folder; local compliance checks (BitLocker, Secure Boot, firewall, Defender, OS version, …) against an exported compliance policy. See [docs/local-diagnostics.md](docs/local-diagnostics.md).
 - MDM / Entra ID / device registration errors from the event logs (grouped, with counts).
 - Entra join and PRT state, MDM enrollment, last sync, co-management flags.
 - Intune Win32 app and PowerShell script results.
@@ -52,6 +53,8 @@ Start `IntuneClientReport.exe` (it asks for admin rights) and click **Run report
 
 ```cmd
 IntuneClientReport.exe --json \\server\reports\IntuneClientReport-PC-DEMO01.json --search camera
+IntuneClientReport.exe --policies \\server\intune\policy-exports
+IntunePolicyCompare.exe --explain -2016345612
 ```
 
 The collector also runs on its own (Windows PowerShell 5.1 or PowerShell 7, as admin):
@@ -122,7 +125,7 @@ scripts/intune/            Invoke-IntuneClientReportCollection.ps1 (fleet collec
 tools/                     Find-IntuneSetting.ps1, Update-SettingCatalog.ps1
 data/                      settings-catalog.json, compare-ignore.json
 tests/                     xUnit tests, anonymized sample reports
-docs/                      architecture, JSON schema, setting search, compare, deployment
+docs/                      architecture, JSON schema, setting search, compare, deployment, local diagnostics
 ```
 
 ## Documentation
@@ -131,6 +134,7 @@ docs/                      architecture, JSON schema, setting search, compare, d
 - [Setting search](docs/setting-search.md)
 - [Intune Policy Compare](docs/compare.md)
 - [Deployment at scale and data protection](docs/deployment.md)
+- [Local diagnostics without a tenant sign-in](docs/local-diagnostics.md)
 - [Security policy](SECURITY.md)
 
 ## Privacy
@@ -143,7 +147,7 @@ Reports contain device data (computer name, serial number, UPN, user SIDs, tenan
 - [x] GitHub Actions release builds
 - [x] Headless fleet collection, redaction, build provenance attestation
 - [ ] Full Settings Catalog in the release build (generated in CI from a service principal)
-- [ ] Policy names for Settings Catalog profiles without per-setting device states
+- [x] Local diagnostics without a sign-in: error reasons (SyncML), policy names and conflicts from policy exports, compliance checks
 - [ ] Code-signed EXEs
 - [ ] ARM64 builds
 

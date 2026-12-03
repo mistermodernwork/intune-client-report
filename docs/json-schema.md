@@ -12,8 +12,9 @@ Sample files with dummy data: [`tests/samples/`](../tests/samples).
 | `CoManagement` | object | `SCCMClientInstalled`, `CoManagementFlags`, `Note` |
 | `AppliedPolicies` | array | see below |
 | `Conflicts` | array | `Type` (`Multiple MDM providers` / `GPO + MDM overlap`), `Scope`, `Area`, `Setting`, `Detail` |
-| `Errors` | array | `LastSeen`, `Count`, `Log`, `Id`, `Level`, `Message` (grouped by Id + message) |
-| `Win32Apps` | array | `User`, `AppId`, `EnforcementState`, `ErrorCode`, `Result` |
+| `Errors` | array | `LastSeen`, `Count`, `Log`, `Id`, `Level`, `Scope`, `Area`, `Setting`, `FriendlyName`, `CspPath`, `Command`, `Result` (hex), `SyncML`, `Reason`, `Hint`, `Source`, `Message` (grouped by Id + CSP path + result). Older reports have only `LastSeen` … `Level` and `Message`. |
+| `Compliance` | array | `Check` (Graph `windows10CompliancePolicy` property, e.g. `bitLockerEnabled`), `Value` (what the device has), `Met` (`True`/`False`/empty = unknown), `Detail` |
+| `Win32Apps` | array | `User`, `AppId`, `Name` (from the IME log, may be empty), `EnforcementState`, `ErrorCode`, `Result`, `Reason` |
 | `Scripts` | array | `User`, `PolicyId`, `Result`, `ErrorCode`, `LastExecution` |
 | `GraphPolicyStates` | array | only with `-ResolveWithGraph`: `PolicyName`, `State`, `Platform`, `Problems` |
 | `GraphCompliance` | string | only with `-ResolveWithGraph` |
@@ -33,11 +34,22 @@ Sample files with dummy data: [`tests/samples/`](../tests/samples).
 | `FriendlyName` | `Allow Camera` | Settings Catalog display name (empty if not in the catalog) |
 | `Description` | | Settings Catalog description |
 | `PolicyName` | `WIN - Device Restrictions` | with `-ResolveWithGraph`, matched on catalog id, setting name or display name |
-| `State` | `OK` / `Conflict` / `Error` | Conflict = several providers with different values; Error/Conflict also from Graph setting states |
+| `State` | `OK` / `Conflict` / `Error` | Conflict = several providers with different values; Error = a failure event for the same CSP path; Error/Conflict also from Graph setting states |
+| `LastError` | `0x86000002 OMA-DM: target node not found …` | result and reason of the last failure for this CSP path |
 | `User` | `S-1-5-21-…` | SID for user scope, empty for device |
 
+## Added when reading (policy exports)
+Not stored in the JSON: the GUIs and the CLI add them when a `policies` folder is present ([local-diagnostics.md](local-diagnostics.md)).
+
+| Where | Columns |
+|---|---|
+| `AppliedPolicies` | `PolicyName` (merged with Graph names), `Expected` (`Policy=value; …`), `ConflictReason`; `State` = `Conflict` when policies set different values |
+| `Errors` | `PolicyName` |
+| `Compliance` | `PolicyName`, `Required`, `State` (`OK` / `Error`) |
+| `PolicyMap` (tab **Policies (local)**) | `Policy`, `Type`, `Settings`, `Applied`, `Different`, `Errors`, `Missing`, `Conflicts`, `File` |
+
 ## Baseline files
-Written by Intune Policy Compare ("Save A as baseline" or `--save-baseline`). Same sections (`AppliedPolicies`, `Conflicts`, `Win32Apps`, `Scripts`, `Enrollments`, `GraphPolicyStates`, `EntraJoin`, `CoManagement`, `Hardware`) with all values as text and every name on the ignore list removed, plus:
+Written by Intune Policy Compare ("Save A as baseline" or `--save-baseline`). Same sections (`AppliedPolicies`, `Conflicts`, `Win32Apps`, `Scripts`, `Enrollments`, `GraphPolicyStates`, `Compliance`, `EntraJoin`, `CoManagement`, `Hardware`) with all values as text and every name on the ignore list removed, plus:
 
 ```json
 "Baseline": { "Name": "Golden device", "Created": "2026-12-03 10:00:00", "Note": "..." }
