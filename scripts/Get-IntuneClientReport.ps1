@@ -9,8 +9,11 @@
       - Every CSP setting applied (PolicyManager\current) and which enrollment/provider set it
       - Settings written by multiple providers or also by GPO  -> conflict candidates
       - MDM event log errors, IME Win32 app and script results
-    Intune policy NAMES are not stored locally. Use -ResolveWithGraph to add per-policy state
-    (incl. conflict/error per setting) from Microsoft Graph.
+      - Why a setting failed: CSP URI, command, result code, SyncML status, reason and next step
+      - Compliance checks as Intune names them (BitLocker, Secure Boot, TPM, firewall, AV, OS version)
+    Intune policy NAMES are not stored on the device. Without any sign-in: put the policies'
+    "Export JSON" files into a 'policies' folder next to IntuneClientReport.exe (see docs). Or use
+    -ResolveWithGraph for per-policy state from Microsoft Graph (needs a sign-in).
 
 .PARAMETER OutputPath
     Folder for the report. Default: C:\ProgramData\IntuneClientReport
@@ -25,6 +28,10 @@
 .PARAMETER IncludeMdmDiag
     Also run MdmDiagnosticsTool.exe and save the native MDMDiagReport next to the report.
 
+.PARAMETER ErrorCodesPath
+    Result code table (data/mdm-error-codes.json) for Errors.Reason / Hint. IntuneClientReport.exe
+    passes its embedded copy. Without it, reasons come from the Windows message for the code.
+
 .PARAMETER CatalogPath
     Settings catalog JSON (tools/Update-SettingCatalog.ps1) for friendly names and descriptions.
     Default: ..\data\settings-catalog.json next to the script. IntuneClientReport.exe passes its
@@ -37,7 +44,7 @@
 
 .NOTES
     Author : MisterModernWork
-    Version: 1.1.0 (2026-12-03)
+    Version: 1.2.0 (2026-12-03)
     Requires: Windows PowerShell 5.1+ / PowerShell 7, run as administrator
 #>
 [CmdletBinding()]
@@ -47,6 +54,7 @@ param(
     [switch]$ResolveWithGraph,
     [switch]$IncludeMdmDiag,
     [string]$CatalogPath = (Join-Path $PSScriptRoot '..\data\settings-catalog.json'),
+    [string]$ErrorCodesPath = (Join-Path $PSScriptRoot '..\data\mdm-error-codes.json'),
     [switch]$NoOpen
 )
 
@@ -275,6 +283,7 @@ $appliedOut = foreach ($a in $applied) {
         State        = if ($conflictKeys.ContainsKey($k)) { 'Conflict' } else { 'OK' }
         User         = $a.User
         CatalogId    = if ($cat) { "$($cat.id)" } else { '' }
+        LastError    = ''
     }
 }
 $appliedOut = @($appliedOut | Sort-Object Scope, Area, Setting)
@@ -308,7 +317,86 @@ $report.Conflicts = @($conflicts)
 if ($conflicts.Count) { $issues.Add([pscustomobject]@{Area='Policy';Severity='Medium';Issue="$($conflicts.Count) potential policy conflicts"}) }
 #endregion
 
-#region 5. MDM / Entra / IME errors from event logs
+#region 5. MDM / Entra / IME errors from event logs (structured: CSP URI, command, result code, reason)
+$errCodes = $null
+if ($ErrorCodesPath -and (Test-Path -LiteralPath $ErrorCodesPath)) {
+    $errCodes = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $ErrorCodesPath)) | ConvertFrom-Json
+}
+function ConvertFrom-HexText { param([string]$Text) [Convert]::ToUInt32(($Text -replace '^0x', ''), 16) }
+function Get-ErrorReason {
+    # Mirrors IntuneTools.Shared.ErrorCodes.Explain(uint): documented code, SyncML status
+    # (Intune: 0x87D10000 + status), code family, then the Windows message for the code.
+    param([uint32]$Code)
+    $hex = '0x{0:X8}' -f $Code
+    $syncml = $null; $meaning = ''; $hint = ''
+    if ($errCodes) {
+        foreach ($r in @($errCodes.syncmlRanges)) {
+            if ($Code -ge (ConvertFrom-HexText $r.first) -and $Code -le (ConvertFrom-HexText $r.last)) { $syncml = [int]($Code - (ConvertFrom-HexText $r.base)) }
+        }
+        $known = $errCodes.codes.PSObject.Properties | Where-Object { $_.Name -eq $hex } | Select-Object -First 1
+        if ($known) { return [pscustomobject]@{ SyncML = $syncml; Reason = "$($known.Value.meaning)"; Hint = "$($known.Value.hint)" } }
+        if ($null -ne $syncml) {
+            $s = $errCodes.syncml.PSObject.Properties | Where-Object { $_.Name -eq "$syncml" } | Select-Object -First 1
+            if ($s) { return [pscustomobject]@{ SyncML = $syncml; Reason = "SyncML ${syncml}: $($s.Value.meaning)"; Hint = "$($s.Value.hint)" } }
+        }
+        $fam = @($errCodes.facilities) | Where-Object { ($Code -band (ConvertFrom-HexText $_.mask)) -eq (ConvertFrom-HexText $_.value) } | Select-Object -First 1
+        if ($fam) { $meaning = "$($fam.meaning)"; $hint = "$($fam.hint)" }
+    }
+    # HRESULT_FROM_WIN32 (0x8007xxxx): the Win32 code is in the low word
+    $lookup = if (($Code -band 4294901760) -eq 2147942400) { [int]($Code -band 0xFFFF) } else { [BitConverter]::ToInt32([BitConverter]::GetBytes($Code), 0) }
+    $win = ([ComponentModel.Win32Exception]::new($lookup)).Message
+    if ($win -and $win -notmatch '^Unknown error') { $meaning = ("$meaning " + $win.Trim()).Trim() }
+    if (-not $meaning) { $meaning = 'Unknown code.' }
+    [pscustomobject]@{ SyncML = $syncml; Reason = $meaning; Hint = $hint }
+}
+function ConvertTo-ErrorRecord {
+    # Reads the event's structured data (language independent): CSP URI, enrollment, command, result code.
+    param($WinEvent, [string]$LogName)
+    $uri = ''; $code = $null; $cmd = ''; $src = ''
+    foreach ($p in @($WinEvent.Properties)) {
+        $v = $p.Value
+        if ($v -is [string]) {
+            if (-not $uri -and $v -match '^\s*\(?(\./[^)\s]+)') { $uri = $Matches[1] }
+            elseif (-not $src -and $v -match '^\{?([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})\}?$' -and $enrollMap[$Matches[1]]) { $src = $enrollMap[$Matches[1]] }
+            elseif (-not $cmd -and $v -match '^(Add|Replace|Delete|Exec|Get|SetValue|Clear|Copy|Atomic)\b') { $cmd = $v }
+            elseif ($null -eq $code -and $v -match '^0x([0-9A-Fa-f]{8})$') { $code = ConvertFrom-HexText $Matches[1] }
+        }
+        elseif ($null -eq $code -and ($v -is [int] -or $v -is [uint32] -or $v -is [long])) {
+            $u = [uint32]([int64]$v -band 4294967295)
+            if ($u -ge 2147483648) { $code = $u }
+        }
+    }
+    $msg = "$($WinEvent.Message)"
+    if (-not $uri -and $msg -match '\(\s*(\./[^)\s]+)\s*\)') { $uri = $Matches[1] }
+    if ($null -eq $code -and $msg -match '0x([0-9A-Fa-f]{8})') { $code = ConvertFrom-HexText $Matches[1] }
+
+    $scope = ''; $area = ''; $setting = ''
+    if ($uri -match '^\./(Device|User)/Vendor/MSFT/Policy/(?:Config|Result)/([^/]+)/([^/?]+)') { $scope = $Matches[1]; $area = $Matches[2]; $setting = $Matches[3] }
+    elseif ($uri -match '^\./(?:(Device|User)/)?Vendor/MSFT/([^/]+)/(.+)$') { $scope = if ($Matches[1]) { $Matches[1] } else { 'Device' }; $area = $Matches[2]; $setting = $Matches[3] }
+    $cat = if ($area -and $setting -and $uri -match '/Policy/') { Find-CatalogSetting -Scope $scope -Area $area -Setting $setting } else { $null }
+
+    $why = if ($null -ne $code) { Get-ErrorReason $code } else { $null }
+    $reason = if ($why) { $why.Reason } elseif ($msg -match 'Result:\s*\(([^)]+)\)') { $Matches[1] } else { '' }
+    [pscustomobject]@{
+        Time         = $WinEvent.TimeCreated
+        Log          = $LogName.Split('-')[-1]
+        Id           = $WinEvent.Id
+        Level        = $WinEvent.LevelDisplayName
+        Scope        = $scope
+        Area         = $area
+        Setting      = $setting
+        FriendlyName = if ($cat) { "$($cat.displayName)" } else { '' }
+        CspPath      = $uri
+        Command      = $cmd
+        Result       = if ($null -ne $code) { '0x{0:X8}' -f $code } else { '' }
+        SyncML       = if ($why -and $null -ne $why.SyncML) { "$($why.SyncML)" } else { '' }
+        Reason       = $reason
+        Hint         = if ($why) { $why.Hint } else { '' }
+        Source       = $src
+        Message      = ($msg -split "`n")[0..2] -join ' '
+    }
+}
+
 $since = (Get-Date).AddDays(-$Days)
 $logs = @(
     'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin',
@@ -317,20 +405,98 @@ $logs = @(
 )
 $events = foreach ($l in $logs) {
     try {
-        Get-WinEvent -FilterHashtable @{ LogName = $l; Level = 1,2,3; StartTime = $since } -MaxEvents 200 -ErrorAction Stop |
-            Select-Object TimeCreated, @{n='Log';e={$l.Split('-')[-1]}}, Id, LevelDisplayName,
-                          @{n='Message';e={ ($_.Message -split "`n")[0..2] -join ' ' }}
+        Get-WinEvent -FilterHashtable @{ LogName = $l; Level = 1,2,3; StartTime = $since } -MaxEvents 500 -ErrorAction Stop |
+            ForEach-Object { ConvertTo-ErrorRecord -WinEvent $_ -LogName $l }
     } catch { Write-Verbose "No events in $l : $($_.Exception.Message)" }
 }
-# Deduplicate: same ID+message → count
-$report.Errors = @($events | Group-Object Id, Message | ForEach-Object {
-    $f = $_.Group | Sort-Object TimeCreated -Descending | Select-Object -First 1
-    [pscustomobject]@{ LastSeen=$f.TimeCreated; Count=$_.Count; Log=$f.Log; Id=$f.Id; Level=$f.LevelDisplayName; Message=$f.Message }
-} | Sort-Object LastSeen -Descending | ForEach-Object { $_.LastSeen = ConvertTo-ReportDate $_.LastSeen; $_ })
+# Deduplicate: same event id + CSP URI + result (or message) -> one row with a count
+$report.Errors = @($events | Group-Object Id, CspPath, Result, { if ($_.CspPath) { '' } else { $_.Message } } | ForEach-Object {
+    $f = $_.Group | Sort-Object Time -Descending | Select-Object -First 1
+    [pscustomobject]@{
+        LastSeen = ConvertTo-ReportDate $f.Time; Count = $_.Count; Log = $f.Log; Id = $f.Id; Level = $f.Level
+        Scope = $f.Scope; Area = $f.Area; Setting = $f.Setting; FriendlyName = $f.FriendlyName; CspPath = $f.CspPath
+        Command = $f.Command; Result = $f.Result; SyncML = $f.SyncML; Reason = $f.Reason; Hint = $f.Hint; Source = $f.Source; Message = $f.Message
+    }
+} | Sort-Object LastSeen -Descending)
+
+# A setting that is applied but had an error since: mark it, with the reason
+$lastErrorByPath = @{}
+foreach ($e in $report.Errors) { if ($e.CspPath -and -not $lastErrorByPath.ContainsKey($e.CspPath)) { $lastErrorByPath[$e.CspPath] = $e } }
+foreach ($row in $appliedOut) {
+    $e = $lastErrorByPath[$row.CspPath]
+    if ($e) {
+        $row.LastError = "$($e.LastSeen) $($e.Result) $($e.Reason)".Trim()
+        if ($row.State -eq 'OK') { $row.State = 'Error' }
+    }
+}
+$failedSettings = @($report.Errors | Where-Object CspPath)
+if ($failedSettings.Count) { $issues.Add([pscustomobject]@{Area='Policy';Severity='High';Issue="$($failedSettings.Count) setting(s) failed to apply (see Errors: Reason, Hint)"}) }
+#endregion
+
+#region 5b. Compliance checks read locally (names = Intune windows10CompliancePolicy properties)
+$compliance = [System.Collections.Generic.List[object]]::new()
+function Add-ComplianceCheck {
+    param([string]$Check, $Value, $Met, [string]$Detail)
+    $compliance.Add([pscustomobject]@{ Check = $Check; Value = "$Value"; Met = if ($null -eq $Met) { '' } else { "$([bool]$Met)" }; Detail = $Detail })
+}
+$dhaNote = 'Intune reads this through Device Health Attestation at boot: a change counts after the next restart.'
+Add-ComplianceCheck 'osVersion' "$($os.Version).$ubr" $null 'Compared with osMinimumVersion / osMaximumVersion.'
+
+$vols = @(try { Get-CimInstance -Namespace 'root\cimv2\Security\MicrosoftVolumeEncryption' -ClassName Win32_EncryptableVolume -ErrorAction Stop } catch { @() })
+$osVol = $vols | Where-Object DriveLetter -eq $env:SystemDrive | Select-Object -First 1
+Add-ComplianceCheck 'bitLockerEnabled' $(if ($osVol) { "ProtectionStatus=$($osVol.ProtectionStatus)" } else { 'n/a' }) $(if ($osVol) { $osVol.ProtectionStatus -eq 1 } else { $null }) $dhaNote
+$fixed = @($vols | Where-Object { $_.VolumeType -in 0, 1 })
+Add-ComplianceCheck 'storageRequireEncryption' $(if ($fixed) { ($fixed | ForEach-Object { "$($_.DriveLetter)=$($_.ProtectionStatus)" }) -join ', ' } else { 'n/a' }) $(if ($fixed) { -not ($fixed | Where-Object ProtectionStatus -ne 1) } else { $null }) 'All fixed drives protected (ProtectionStatus 1).'
+Add-ComplianceCheck 'secureBootEnabled' $sb $(if ($sb -is [bool]) { $sb } else { $null }) $dhaNote
+
+$bcd = try { bcdedit /enum '{current}' 2>$null } catch { $null }
+$ciOff = @($bcd | Where-Object { $_ -match '^\s*(testsigning|nointegritychecks)\s+(Yes|Ja|On|1)\b' })
+Add-ComplianceCheck 'codeIntegrityEnabled' $(if ($bcd) { if ($ciOff) { ($ciOff -join '; ').Trim() } else { 'no test signing, integrity checks on' } } else { 'n/a' }) $(if ($bcd) { $ciOff.Count -eq 0 } else { $null }) $dhaNote
+Add-ComplianceCheck 'tpmRequired' $(if ($tpm) { "Present=$($tpm.TpmPresent) Ready=$($tpm.TpmReady)" } else { 'n/a' }) $(if ($tpm) { $tpm.TpmPresent -and $tpm.TpmReady } else { $null }) ''
+
+$fw = @(try { Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop } catch { @() })
+Add-ComplianceCheck 'activeFirewallRequired' $(if ($fw) { ($fw | ForEach-Object { "$($_.Name)=$($_.Enabled)" }) -join ', ' } else { 'n/a' }) $(if ($fw) { -not ($fw | Where-Object { -not $_.Enabled }) } else { $null }) 'All firewall profiles on.'
+
+# Antivirus as Windows Security Center sees it (third-party products count too)
+$av = @(try { Get-CimInstance -Namespace root\SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction Stop } catch { @() })
+$avOn = @($av | Where-Object { ($_.productState -band 0x1000) -ne 0 })
+Add-ComplianceCheck 'antivirusRequired' $(if ($av) { ($av | ForEach-Object { "$($_.displayName)=$(if (($_.productState -band 0x1000) -ne 0) {'on'} else {'off'})" }) -join ', ' } else { 'n/a' }) $(if ($av) { $avOn.Count -gt 0 } else { $null }) 'Registered and enabled in Windows Security Center.'
+Add-ComplianceCheck 'defenderEnabled' $(if ($def) { "AMServiceEnabled=$($def.AMServiceEnabled)" } else { 'n/a' }) $(if ($def) { $def.AMServiceEnabled } else { $null }) ''
+Add-ComplianceCheck 'rtpEnabled' $(if ($def) { "RealTimeProtectionEnabled=$($def.RealTimeProtectionEnabled)" } else { 'n/a' }) $(if ($def) { $def.RealTimeProtectionEnabled } else { $null }) ''
+Add-ComplianceCheck 'antiSpywareRequired' $(if ($def) { "AntispywareEnabled=$($def.AntispywareEnabled)" } else { 'n/a' }) $(if ($def) { $def.AntispywareEnabled } else { $null }) 'Microsoft Defender.'
+$sigOld = if ($def -and $def.PSObject.Properties['DefenderSignaturesOutOfDate']) { [bool]$def.DefenderSignaturesOutOfDate } elseif ($def) { $def.AntivirusSignatureAge -gt 1 } else { $null }
+Add-ComplianceCheck 'signatureOutOfDate' $(if ($def) { "signature age $($def.AntivirusSignatureAge) day(s)" } else { 'n/a' }) $(if ($null -ne $sigOld) { -not $sigOld } else { $null }) 'Met = security intelligence is up to date.'
+
+$pw = $applied | Where-Object { $_.Scope -eq 'Device' -and $_.Area -eq 'DeviceLock' -and $_.Setting -eq 'DevicePasswordEnabled' } | Select-Object -First 1
+Add-ComplianceCheck 'passwordRequired' $(if ($pw) { "DeviceLock/DevicePasswordEnabled=$($pw.Value)" } else { 'not configured by MDM' }) $(if ($pw) { "$($pw.Value)" -eq '0' } else { $null }) 'DevicePasswordEnabled 0 = password required.'
+$report.Compliance = @($compliance)
+$notMet = @($compliance | Where-Object Met -eq 'False')
+if ($notMet.Count) { $issues.Add([pscustomobject]@{Area='Compliance';Severity='Medium';Issue="Not met locally: $(($notMet | ForEach-Object Check) -join ', ')"}) }
 #endregion
 
 #region 6. Intune Management Extension – Win32 apps & scripts
 $imeRoot = 'HKLM:\SOFTWARE\Microsoft\IntuneManagementExtension'
+# App names are not in the registry; the IME logs contain the app policies ("Get policies = [...]").
+$appNames = @{}
+$imeLogDir = Join-Path $env:ProgramData 'Microsoft\IntuneManagementExtension\Logs'
+foreach ($f in Get-ChildItem $imeLogDir -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object Name -match '^_?(AppWorkload|IntuneManagementExtension)') {
+    try {
+        # IME keeps its logs open: read with FileShare ReadWrite
+        $fs = [IO.FileStream]::new($f.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        $sr = [IO.StreamReader]::new($fs)
+        try {
+            while ($null -ne ($line = $sr.ReadLine())) {
+                $i = $line.IndexOf('Get policies = [')
+                if ($i -lt 0) { continue }
+                $j = $line.IndexOf(']LOG]!>', $i)
+                $text = if ($j -gt $i) { $line.Substring($i + 15, $j - $i - 15) } else { $line.Substring($i + 15) }
+                foreach ($p in @(try { $text | ConvertFrom-Json } catch { @() })) {
+                    if ($p.Id -and $p.Name) { $appNames["$($p.Id)".ToLowerInvariant()] = "$($p.Name)" }
+                }
+            }
+        } finally { $sr.Dispose(); $fs.Dispose() }
+    } catch { Write-Verbose "IME log $($f.Name): $($_.Exception.Message)" }
+}
 $apps = foreach ($u in Get-ChildItem "$imeRoot\Win32Apps" -ErrorAction SilentlyContinue | Where-Object PSChildName -match '^S-1-|^0{8}') {
     foreach ($a in Get-ChildItem $u.PSPath -ErrorAction SilentlyContinue | Where-Object PSChildName -match '^[0-9a-f\-]{36}') {
         $msg = (Get-ItemProperty $a.PSPath -ErrorAction SilentlyContinue).EnforcementStateMessage
@@ -342,8 +508,10 @@ $apps = foreach ($u in Get-ChildItem "$imeRoot\Win32Apps" -ErrorAction SilentlyC
         [pscustomobject]@{
             User             = $u.PSChildName
             AppId            = $a.PSChildName
+            Name             = $appNames["$($a.PSChildName)".ToLowerInvariant()]
             EnforcementState = $j.EnforcementState
             ErrorCode        = $j.ErrorCode
+            Reason           = if ($j.ErrorCode -and [int64]$j.ErrorCode -ne 0) { (Get-ErrorReason ([uint32]([int64]$j.ErrorCode -band 4294967295))).Reason } else { '' }
             Result           = switch ($j.EnforcementState) { 1000 {'Installed'} 1003 {'Received'} 2000 {'In progress'} 3000 {'Requirements not met'} 4000 {'Not applicable'} 5000 {'Error'} 5999 {'Error'} default {"$($j.EnforcementState)"} }
         }
     }
@@ -427,7 +595,7 @@ if ($IncludeMdmDiag) {
 #endregion
 
 #region Output
-$report.AppliedPolicies = @($appliedOut | Select-Object Scope, Area, Setting, Value, Sources, CspPath, FriendlyName, Description, PolicyName, State, User)
+$report.AppliedPolicies = @($appliedOut | Select-Object Scope, Area, Setting, Value, Sources, CspPath, FriendlyName, Description, PolicyName, State, LastError, User)
 $report.Issues = @($issues)
 $json = Join-Path $OutputPath "IntuneClientReport-$env:COMPUTERNAME-$stamp.json"
 $html = Join-Path $OutputPath "IntuneClientReport-$env:COMPUTERNAME-$stamp.html"
@@ -451,10 +619,11 @@ $sections = @(
     ConvertTo-HtmlSection 'Co-Management'      $report.CoManagement
     ConvertTo-HtmlSection 'Conflicts'          $conflicts
     if ($report.GraphPolicyStates) { ConvertTo-HtmlSection 'Intune Policies (Graph)' $report.GraphPolicyStates }
-    ConvertTo-HtmlSection 'Errors (MDM / AAD / Device Registration)' $report.Errors
+    ConvertTo-HtmlSection 'Errors (MDM / AAD / Device Registration)' ($report.Errors | Select-Object LastSeen, Count, Log, Id, Area, Setting, Command, Result, SyncML, Reason, Hint, Source, Message) 'Reason and Hint come from the result code (SyncML status, MDM/Intune code table, Windows message).'
+    ConvertTo-HtmlSection 'Compliance (checked locally)' $report.Compliance 'Names are the Intune compliance policy properties. Met = the requirement would be fulfilled if the policy requires it.'
     ConvertTo-HtmlSection 'Win32 Apps (IME)'   $apps
     ConvertTo-HtmlSection 'PowerShell Scripts (IME)' $scripts
-    ConvertTo-HtmlSection 'Applied CSP Policies' ($report.AppliedPolicies | Select-Object Scope, Area, Setting, FriendlyName, Value, Sources, PolicyName, State) 'Source = enrollment that wrote the value. Intune policy names: run with -ResolveWithGraph.'
+    ConvertTo-HtmlSection 'Applied CSP Policies' ($report.AppliedPolicies | Select-Object Scope, Area, Setting, FriendlyName, Value, Sources, PolicyName, State, LastError) 'Source = enrollment that wrote the value. Policy names: IntuneClientReport.exe with exported policies in a policies folder, or -ResolveWithGraph.'
 )
 "<html><head><meta charset='utf-8'><title>Intune Report $env:COMPUTERNAME</title>$css</head><body>$($sections -join "`n")</body></html>" |
     Set-Content $html -Encoding UTF8
