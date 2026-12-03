@@ -18,6 +18,10 @@ public static class Sections
     public const string Errors = "Errors";
     /// <summary>Errors from the Intune Management Extension logs, with a readable reason.</summary>
     public const string ImeErrors = "ImeErrors";
+    /// <summary>Important Windows event log errors (Autopilot, OOBE, provisioning, crashes, disk, services, updates, BitLocker, LAPS).</summary>
+    public const string EventErrors = "EventErrors";
+    /// <summary>Windows Autopilot / device preparation and Enrollment Status Page checks.</summary>
+    public const string Autopilot = "Autopilot";
     public const string Compliance = "Compliance";
     public const string Win32Apps = "Win32Apps";
     public const string Scripts = "Scripts";
@@ -35,9 +39,11 @@ public static class Sections
         new SectionInfo(GraphPolicyStates, "Intune Policies (Graph)", true),
         new SectionInfo(Errors, "Errors", true),
         new SectionInfo(ImeErrors, "IME log errors", true),
+        new SectionInfo(EventErrors, "Event log errors", true),
         new SectionInfo(Compliance, "Compliance", true),
         new SectionInfo(Win32Apps, "Win32 Apps", true),
         new SectionInfo(Scripts, "Scripts", true),
+        new SectionInfo(Autopilot, "Autopilot / ESP", true),
         new SectionInfo(EntraJoin, "Entra ID", false),
         new SectionInfo(Enrollments, "Enrollments", true),
         new SectionInfo(CoManagement, "Co-Management", false),

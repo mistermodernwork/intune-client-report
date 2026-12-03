@@ -11,6 +11,8 @@ public sealed class CollectOptions
     public string OutputPath { get; set; } = DefaultOutputPath;
     public int Days { get; set; } = 7;
     public bool ResolveWithGraph { get; set; }
+    /// <summary>Graph sign-in with a device code on another device: no credentials typed on this device, no client secret.</summary>
+    public bool UseDeviceCode { get; set; }
     public bool IncludeMdmDiag { get; set; }
     public bool Redact { get; set; }
     public bool ShowWindow { get; set; }
@@ -49,6 +51,7 @@ public static class CollectorRunner
 
             var args = $"-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\" -OutputPath \"{o.OutputPath.TrimEnd('\\')}\" -Days {o.Days} -CatalogPath \"{cat}\" -ErrorCodesPath \"{codes}\" -NoOpen";
             if (o.ResolveWithGraph) args += " -ResolveWithGraph";
+            if (o.UseDeviceCode) args += " -UseDeviceCode";
             if (o.IncludeMdmDiag) args += " -IncludeMdmDiag";
 
             var psi = new ProcessStartInfo("powershell.exe", args)
@@ -100,11 +103,13 @@ public static class CollectorRunner
 public static class Headless
 {
     public const string Usage = """
-        IntuneClientReport.exe --collect [--out <folder>] [--days <1-60>] [--graph] [--mdmdiag] [--redact]
+        IntuneClientReport.exe --collect [--out <folder>] [--days <1-60>] [--graph | --devicecode] [--mdmdiag] [--redact]
 
           --out <folder>   output folder (default: %ProgramData%\IntuneClientReport)
           --days <n>       event log days (default: 7)
-          --graph          resolve Intune policy names via Graph (interactive sign-in, not for SYSTEM)
+          --graph          resolve Intune policy names and Autopilot registration via Graph
+                           (interactive sign-in, not for SYSTEM; no app registration or client secret)
+          --devicecode     like --graph, but sign in on another device with the code shown here
           --mdmdiag        include MDMDiagReport
           --redact         keep only a redacted JSON (user, device and tenant identities replaced)
 
@@ -164,6 +169,7 @@ public static class Headless
                     o.Days = d;
                     break;
                 case "--graph": o.ResolveWithGraph = true; o.ShowWindow = true; break;
+                case "--devicecode": o.ResolveWithGraph = true; o.UseDeviceCode = true; o.ShowWindow = true; break;
                 case "--mdmdiag": o.IncludeMdmDiag = true; break;
                 case "--redact": o.Redact = true; break;
                 default: throw new ArgumentException($"Unknown option {args[i]}.");
