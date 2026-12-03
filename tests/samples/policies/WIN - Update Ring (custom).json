@@ -1,0 +1,9 @@
+{
+  "@odata.type": "#microsoft.graph.windows10CustomConfiguration",
+  "displayName": "WIN - Update Ring (custom)",
+  "description": "Demo custom profile (Graph). The second OMA-URI has a typo on purpose (0x86000002 on PC-DEMO02).",
+  "omaSettings": [
+    { "@odata.type": "#microsoft.graph.omaSettingInteger", "displayName": "Feature deferral", "omaUri": "./Device/Vendor/MSFT/Policy/Config/Update/DeferFeatureUpdatesPeriodInDays", "value": 30 },
+    { "@odata.type": "#microsoft.graph.omaSettingInteger", "displayName": "Quality deferral", "omaUri": "./Device/Vendor/MSFT/Policy/Config/Update/DeferQualityUpdatePeriodInDays", "value": 7 }
+  ]
+}

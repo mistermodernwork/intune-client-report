@@ -179,6 +179,35 @@ public static class DiffEngine
             r => $"State {r["EnrollmentState"]} / Type {r["EnrollmentType"]}", Add);
         AddGrouped(doc, Sections.GraphPolicyStates, "PolicyName", "Intune Policy (Graph)", "graph", r => r["State"], Add);
 
+        // Settings that failed to apply (key: CSP path), compared by result code
+        foreach (var r in Rows(doc, Sections.Errors))
+        {
+            if (r["CspPath"].Length == 0 || ignore.IsIgnored(r["Setting"])) continue;
+            Add(new CompareItem
+            {
+                Category = "Failed setting",
+                Key = $"error|{r["CspPath"]}".ToLowerInvariant(),
+                DisplayName = r["FriendlyName"],
+                Setting = r["Area"].Length > 0 ? $"{r["Area"]}/{r["Setting"]}" : r["CspPath"],
+                Value = r["Result"].Length > 0 ? $"{r["Result"]} {r["Reason"]}".Trim() : r["Reason"],
+                Source = r["Source"],
+            });
+        }
+
+        // Compliance checks: whether the requirement is met (OS version by value)
+        foreach (var r in Rows(doc, Sections.Compliance))
+        {
+            if (r["Check"].Length == 0 || ignore.IsIgnored(r["Check"])) continue;
+            Add(new CompareItem
+            {
+                Category = "Compliance",
+                Key = $"compliance|{r["Check"]}".ToLowerInvariant(),
+                Setting = r["Check"],
+                Value = r["Met"].Length > 0 ? r["Met"] : r["Value"],
+                Source = r["Value"],
+            });
+        }
+
         foreach (var key in new[] { Sections.EntraJoin, Sections.CoManagement, Sections.Hardware })
         {
             var section = doc[key];

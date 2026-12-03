@@ -17,14 +17,14 @@ public class CompareTests
     {
         var r = AvsB();
 
-        // Policies 5 + app 1 + script 1 + enrollment 1 + Entra 7 + co-management 2 + hardware 9
-        Assert.Equal(26, r.Count(DiffStatus.Equal));
-        // Camera, Win32 app 1, AzureAdPrt, BIOSVersion, OS
-        Assert.Equal(5, r.Count(DiffStatus.Different));
-        Assert.Equal(1, r.Count(DiffStatus.OnlyInA));   // Browser/AllowSmartScreen
-        Assert.Equal(1, r.Count(DiffStatus.OnlyInB));   // InteractiveLogon_MachineInactivityLimit
+        // Policies 5 + app 1 + script 1 + enrollment 1 + Entra 7 + co-management 2 + hardware 8 + compliance 11
+        Assert.Equal(36, r.Count(DiffStatus.Equal));
+        // Camera, Win32 app 1, AzureAdPrt, BIOSVersion, BitLocker, OS, compliance bitLockerEnabled + storageRequireEncryption
+        Assert.Equal(8, r.Count(DiffStatus.Different));
+        Assert.Equal(2, r.Count(DiffStatus.OnlyInA));   // Browser/AllowSmartScreen, failed Experience/AllowCortana
+        Assert.Equal(2, r.Count(DiffStatus.OnlyInB));   // InteractiveLogon_MachineInactivityLimit, failed Update/DeferQualityUpdatePeriodInDays
         Assert.Equal(1, r.Count(DiffStatus.Conflict));  // Experience/AllowCortana (conflict in A)
-        Assert.Equal(34, r.Items.Count);
+        Assert.Equal(49, r.Items.Count);
         Assert.True(r.HasDifferences);
         Assert.Equal("PC-DEMO01", r.NameA);
         Assert.Equal("PC-DEMO02", r.NameB);
@@ -39,7 +39,7 @@ public class CompareTests
         Assert.Equal(("0", "1", DiffStatus.Different), (cam.ValueA, cam.ValueB, cam.Status));
         Assert.Equal("Allow Camera", cam.DisplayName);
 
-        var cortana = r.Items.Single(i => i.Setting == "Experience/AllowCortana");
+        var cortana = r.Items.Single(i => i.Key == "policy|device|experience|allowcortana");
         Assert.Equal("Conflict in A", cortana.StatusText);
 
         var app = r.Items.Single(i => i.Key == "app|aaaaaaaa-0000-0000-0000-000000000001");
@@ -110,7 +110,9 @@ public class CompareTests
         Assert.DoesNotContain("user@contoso.com", json);
 
         var r = DiffEngine.Compare(baseline, a, Catalog, Ignore);
-        Assert.Equal(r.Items.Count - 1, r.Count(DiffStatus.Equal)); // only the known conflict
+        Assert.Equal(r.Items.Count - 2, r.Count(DiffStatus.Equal)); // the known conflict and the failed setting
+        Assert.Equal(DiffStatus.OnlyInB, r.Items.Single(i => i.Category == "Failed setting").Status);   // errors are not part of a baseline
+        Assert.Contains(r.Items, i => i.Category == "Compliance" && i.Status == DiffStatus.Equal);
     }
 
     [Theory]
@@ -146,7 +148,7 @@ public class CompareCliTests
             int code = Run(out var text, "--a", Samples.Path("device-a.json"), "--b", Samples.Path("device-b.json"), "--out", out1, "--only-diff");
 
             Assert.Equal(CompareCli.ExitDifferent, code);
-            Assert.Contains("26 equal · 5 different · 1 only in A · 1 only in B · 1 conflict", text);
+            Assert.Contains("36 equal · 8 different · 2 only in A · 2 only in B · 1 conflict", text);
             Assert.Contains("<h1>Intune Policy Compare</h1>", File.ReadAllText(out1));
         }
         finally
@@ -161,8 +163,8 @@ public class CompareCliTests
         var b = Path.Combine(Path.GetTempPath(), $"ipc-{Guid.NewGuid():N}.json");
         try
         {
-            File.WriteAllText(b, BaselineWriter.ToJson(ReportDocument.Load(Samples.Path("device-b.json")), "B", IgnoreList.LoadDefault()));
-            Assert.Equal(CompareCli.ExitEqual, Run(out _, "--a", Samples.Path("device-b.json"), "--b", b));
+            File.WriteAllText(b, BaselineWriter.ToJson(ReportDocument.Load(Samples.Path("device-c.json")), "C", IgnoreList.LoadDefault()));
+            Assert.Equal(CompareCli.ExitEqual, Run(out _, "--a", Samples.Path("device-c.json"), "--b", b));   // device C has no failed settings
         }
         finally
         {

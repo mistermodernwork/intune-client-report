@@ -24,9 +24,13 @@ public static class CompareCli
           IntunePolicyCompare.exe --redact report.json [--out report.redacted.json]
           IntunePolicyCompare.exe --redact \\server\reports [--out <folder>]   (default: <folder>\redacted)
 
+        Explain a result code (MDM event log, Intune portal, SyncML status):
+          IntunePolicyCompare.exe --explain 0x87D101F4    (also -2016345612, 2016345612, 500)
+
         Options:
           --ignore <file>    ignore list (default: compare-ignore.json next to the EXE, else built-in)
           --catalog <file>   settings catalog for display names (default: built-in)
+          --policies <dir>   Intune policy exports for policy names and conflicts (default: policies\ next to the EXE)
           --format <html|csv|md>   output format (default: from the --out extension)
 
         Exit codes: 0 = equal, 1 = differences found, 2 = error.
@@ -43,6 +47,22 @@ public static class CompareCli
                 return ExitEqual;
             }
 
+            if (o.Explain != null)
+            {
+                var ex = ErrorCodes.LoadEmbedded().Explain(o.Explain) ?? throw new ArgumentException($"Not an error code: {o.Explain}");
+                stdout.WriteLine(ex.ToString());
+                return ExitEqual;
+            }
+
+            var policyMap = PolicyMap.LoadFolder(o.Policies ?? PolicyMap.DefaultFolder());
+            foreach (var w in policyMap.Warnings) stderr.WriteLine("Policy exports: " + w);
+            ReportDocument Load(string path)
+            {
+                var d = ReportDocument.Load(path);
+                policyMap.Annotate(d);
+                return d;
+            }
+
             var catalog = o.Catalog != null ? SettingCatalog.Load(o.Catalog) : SettingCatalog.LoadEmbedded();
             var ignore = LoadIgnore(o.Ignore);
 
@@ -51,7 +71,7 @@ public static class CompareCli
             if (o.SaveBaseline != null)
             {
                 if (o.Out == null) throw new ArgumentException("--save-baseline needs --out <baseline.json>.");
-                var doc = ReportDocument.Load(o.SaveBaseline);
+                var doc = ReportDocument.Load(o.SaveBaseline);   // baseline: without local annotations
                 BaselineWriter.Save(doc, o.Out, o.Name ?? $"Baseline from {doc.DeviceName}", ignore);
                 stdout.WriteLine($"Baseline written: {o.Out}");
                 return ExitEqual;
@@ -60,7 +80,7 @@ public static class CompareCli
             if (o.Search != null)
             {
                 if (o.Json == null) throw new ArgumentException("--search needs --json <report.json>.");
-                var doc = ReportDocument.Load(o.Json);
+                var doc = Load(o.Json);
                 var hits = new SettingSearchIndex(doc, catalog).Search(o.Search, new SearchOptions { Exact = o.Exact, InValues = o.InValues });
                 stdout.WriteLine("Category\tDisplayName\tSetting\tValue\tSource\tPolicyName\tState");
                 foreach (var h in hits)
@@ -74,7 +94,7 @@ public static class CompareCli
                 var docs = new List<ReportDocument>();
                 foreach (var f in files)
                 {
-                    try { docs.Add(ReportDocument.Load(f)); }
+                    try { docs.Add(Load(f)); }
                     catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException) { stderr.WriteLine($"Skipped {f}: {ex.Message}"); }
                 }
 
@@ -86,8 +106,8 @@ public static class CompareCli
                 return m.DifferingRows > 0 ? ExitDifferent : ExitEqual;
             }
 
-            if (o.A == null || o.B == null) throw new ArgumentException("Give --a and --b, --folder, --save-baseline, --search or --redact. See --help.");
-            var r = DiffEngine.Compare(ReportDocument.Load(o.A), ReportDocument.Load(o.B), catalog, ignore);
+            if (o.A == null || o.B == null) throw new ArgumentException("Give --a and --b, --folder, --save-baseline, --search, --redact or --explain. See --help.");
+            var r = DiffEngine.Compare(Load(o.A), Load(o.B), catalog, ignore);
             stdout.WriteLine($"A: {r.NameA}  B: {r.NameB}");
             stdout.WriteLine(r.Summary);
             if (o.Out != null) WriteOut(o, Exporters.Render(r, o.FormatFor(o.Out), o.OnlyDiff), stdout);
@@ -146,7 +166,7 @@ public static class CompareCli
 
     private sealed class Options
     {
-        public string A, B, Folder, Out, Ignore, Catalog, Format, SaveBaseline, Name, Search, Json, Redact;
+        public string A, B, Folder, Out, Ignore, Catalog, Format, SaveBaseline, Name, Search, Json, Redact, Explain, Policies;
         public bool OnlyDiff, Exact, InValues, Help;
 
         public ExportFormat FormatFor(string path) => Format?.ToLowerInvariant() switch
@@ -179,6 +199,8 @@ public static class CompareCli
                     case "--search": o.Search = Next(); break;
                     case "--json": o.Json = Next(); break;
                     case "--redact": o.Redact = Next(); break;
+                    case "--explain": o.Explain = Next(); break;
+                    case "--policies": o.Policies = Next(); break;
                     case "--only-diff": o.OnlyDiff = true; break;
                     case "--exact": o.Exact = true; break;
                     case "--in-values": o.InValues = true; break;

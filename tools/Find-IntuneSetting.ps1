@@ -66,8 +66,10 @@ $SectionList = @(
     @{ Key = 'Issues';            Title = 'Issues';                  IsArray = $true  }
     @{ Key = 'Conflicts';         Title = 'Conflicts';               IsArray = $true  }
     @{ Key = 'AppliedPolicies';   Title = 'Applied Policies';        IsArray = $true  }
+    @{ Key = 'PolicyMap';         Title = 'Policies (local)';        IsArray = $true  }
     @{ Key = 'GraphPolicyStates'; Title = 'Intune Policies (Graph)'; IsArray = $true  }
     @{ Key = 'Errors';            Title = 'Errors';                  IsArray = $true  }
+    @{ Key = 'Compliance';        Title = 'Compliance';              IsArray = $true  }
     @{ Key = 'Win32Apps';         Title = 'Win32 Apps';              IsArray = $true  }
     @{ Key = 'Scripts';           Title = 'Scripts';                 IsArray = $true  }
     @{ Key = 'EntraJoin';         Title = 'Entra ID';                IsArray = $false }
@@ -75,7 +77,7 @@ $SectionList = @(
     @{ Key = 'CoManagement';      Title = 'Co-Management';           IsArray = $false }
     @{ Key = 'Hardware';          Title = 'Hardware';                IsArray = $false }
 )
-$NameColumns   = 'Setting', 'PolicyName', 'AppId', 'PolicyId', 'ProviderID', 'Issue', 'Message', 'Type'
+$NameColumns   = 'Setting', 'Check', 'Policy', 'PolicyName', 'AppId', 'PolicyId', 'ProviderID', 'Issue', 'Message', 'Type'
 $ValueColumns  = 'Value', 'Result', 'State', 'Level', 'Severity', 'Detail', 'EnforcementState'
 $SourceColumns = 'Sources', 'Source', 'Provider', 'Log'
 $Inv = [Globalization.CultureInfo]::InvariantCulture
@@ -182,6 +184,12 @@ function Get-RowState {
         }
         'Conflicts' { return 'Conflict' }
         'Errors'    { return 'Error' }
+        'Compliance' { $s = Get-RowCell $Row 'State'; if ($s.Length -gt 0) { return $s }; if ((Get-RowCell $Row 'Met') -eq 'False') { return 'Warning' }; return 'OK' }
+        'PolicyMap' {
+            $n = @{}; foreach ($c in 'Errors', 'Conflicts', 'Missing', 'Different') { $v = 0; [void][int]::TryParse((Get-RowCell $Row $c), [ref]$v); $n[$c] = $v }
+            if ($n.Errors -gt 0) { return 'Error' }; if ($n.Conflicts -gt 0) { return 'Conflict' }
+            if ($n.Missing -gt 0 -or $n.Different -gt 0) { return 'Warning' }; return 'OK'
+        }
         'GraphPolicyStates' {
             switch ((Get-RowCell $Row 'State').ToLowerInvariant()) { 'error' { return 'Error' } 'conflict' { return 'Conflict' } default { return 'OK' } }
         }
@@ -288,7 +296,7 @@ $all = foreach ($file in $files) {
             if ($policyRow -and $section.Key -in 'AppliedPolicies', 'Conflicts') { $cat = Find-CatalogSetting $scope $area $set }
             if ($cat -and $section.Key -eq 'AppliedPolicies') { [void]$appliedIds.Add($cat.Id) }
 
-            $displayName = @((Get-RowCell $row 'FriendlyName'), (Get-RowCell $row 'DisplayName'), $(if ($cat) { $cat.DisplayName } else { '' })) |
+            $displayName = @((Get-RowCell $row 'FriendlyName'), (Get-RowCell $row 'DisplayName'), (Get-RowCell $row 'Name'), $(if ($cat) { $cat.DisplayName } else { '' })) |
                 Where-Object { $_ } | Select-Object -First 1
             if (-not $displayName) { $displayName = '' }
             $cspPath = Get-RowCell $row 'CspPath'
@@ -297,6 +305,7 @@ $all = foreach ($file in $files) {
             $source = Get-FirstColumnValue $row $SourceColumns
 
             $names = @($setting, $leaf, $displayName, $displayName.Replace(' ', ''), $cspPath)
+            $names += @((Get-RowCell $row 'PolicyName') -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             if ($cat) { $names += $cat.Keywords }
             $hit = (Test-TermMatch $term $Exact.IsPresent $names) -or ($InValues -and (Test-TermMatch $term $Exact.IsPresent @($value, $source)))
             if (-not $hit) { continue }

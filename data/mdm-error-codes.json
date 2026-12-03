@@ -1,0 +1,69 @@
+{
+  "description": "MDM / Intune result codes with meaning and next step. Only documented codes; anything else falls back to the Windows message for the code. Used by the collector (Errors.Reason) and by both EXEs (code lookup).",
+  "sources": [
+    "https://learn.microsoft.com/windows/client-management/oma-dm-protocol-support#syncml-response-status-codes",
+    "https://learn.microsoft.com/troubleshoot/mem/intune/general/troubleshoot-company-resource-access-problems",
+    "https://learn.microsoft.com/windows/client-management/declared-configuration#troubleshooting",
+    "https://learn.microsoft.com/troubleshoot/mem/intune/device-enrollment/troubleshoot-windows-enrollment-errors",
+    "https://learn.microsoft.com/troubleshoot/mem/intune/app-management/troubleshoot-app-install"
+  ],
+  "syncml": {
+    "200": { "meaning": "Command completed successfully." },
+    "202": { "meaning": "Accepted for processing (asynchronous, e.g. an Exec)." },
+    "212": { "meaning": "Authentication accepted." },
+    "214": { "meaning": "Operation canceled: the command completed, but no more commands are processed in this session." },
+    "215": { "meaning": "Not executed: canceled by user interaction." },
+    "216": { "meaning": "Atomic roll back OK: the command was inside a failed Atomic block and was rolled back." },
+    "400": { "meaning": "Bad request: malformed SyncML.", "hint": "Check the OMA-URI syntax and the value format (custom profile)." },
+    "401": { "meaning": "Invalid credentials." },
+    "403": { "meaning": "Forbidden: the device understood the command but refused it.", "hint": "The setting is not allowed for this edition, scope or enrollment type." },
+    "404": { "meaning": "Not found: the target node doesn't exist.", "hint": "Typo in the OMA-URI, or the CSP/setting doesn't exist on this Windows version or edition." },
+    "405": { "meaning": "Command not allowed, e.g. writing to a read-only node.", "hint": "Use Get only, or check the CSP documentation for the allowed access types." },
+    "406": { "meaning": "Optional feature not supported.", "hint": "The CSP doesn't support this property on this device." },
+    "415": { "meaning": "Unsupported type or format: XML parsing or formatting error.", "hint": "Check the data type (int/chr/bool/xml) and the value format; escape XML/ADMX payloads." },
+    "418": { "meaning": "Already exists: adding a node that already exists." },
+    "425": { "meaning": "Permission denied (access control).", "hint": "Usually an access-denied error inside the CSP: the setting may be owned by another provider or protected." },
+    "428": { "meaning": "Move failed." },
+    "500": { "meaning": "Command failed: generic failure. The device couldn't map the original error to a more specific status.", "hint": "Look at the MDM Admin event for the same CSP URI: its Result shows the real error. Common causes: value out of range, setting not applicable to this edition/OS version, dependency missing (e.g. TPM, BitLocker prerequisites)." },
+    "501": { "meaning": "The device doesn't support the command required to fulfill the request." },
+    "502": { "meaning": "Gateway received an invalid response from the upstream recipient." },
+    "503": { "meaning": "The recipient is temporarily unavailable (overload or maintenance).", "hint": "Transient: sync again later." },
+    "504": { "meaning": "Gateway timeout." , "hint": "Transient: sync again later." },
+    "505": { "meaning": "SyncML DTD version not supported." },
+    "506": { "meaning": "An application error occurred while processing the request." },
+    "507": { "meaning": "Atomic failed: one command inside an Atomic block failed, so all failed.", "hint": "Find the failing command of the same profile in the MDM Admin log; the other settings of the block failed because of it." },
+    "508": { "meaning": "A refresh of the synchronization state is required." },
+    "510": { "meaning": "Error in the recipient data store." },
+    "511": { "meaning": "Severe error on the server while processing the request." },
+    "512": { "meaning": "An application error occurred during the synchronization session." },
+    "513": { "meaning": "SyncML protocol version not supported." },
+    "514": { "meaning": "Not completed: the operation was already canceled." },
+    "516": { "meaning": "Atomic roll back failed: an Atomic operation failed and the command wasn't rolled back." },
+    "517": { "meaning": "The response to an Atomic command was too large for one message." }
+  },
+  "syncmlRanges": [
+    { "base": "0x87D10000", "first": "0x87D100C8", "last": "0x87D10205", "note": "Intune status for a SyncML response code: code - 0x87D10000 = SyncML status (e.g. 0x87D101F4 = -2016345612 = Syncml(500))." }
+  ],
+  "codes": {
+    "0x86000002": { "meaning": "OMA-DM: target node not found (seen for a typo in the OMA-URI).", "hint": "Check the OMA-URI letter by letter against the CSP documentation, and that the CSP exists on this Windows version/edition." },
+    "0x82D00007": { "meaning": "Declared configuration: one or more CSPs in the document failed.", "hint": "Look for the Command failure events of the same document; each one shows the failing CSP URI." },
+    "0x87D1FDE8": { "meaning": "Remediation failed.", "hint": "The device returned a value that differs from the policy (common with custom OMA-URI XML payloads that the device reformats). Check whether the setting works; for custom XML profiles this can be cosmetic." },
+    "0x87D1FDE9": { "meaning": "Not applicable for this device.", "hint": "Edition, OS version or applicability rule excludes the device." },
+    "0x87D1FDEA": { "meaning": "Invalid parameter to CIM setting." },
+    "0x87D1FDEB": { "meaning": "Data type conversion failed.", "hint": "Wrong data type in a custom OMA-URI (e.g. String instead of Integer)." },
+    "0x87D1FDEC": { "meaning": "Referenced setting not found in CI." },
+    "0x87D1FDED": { "meaning": "Unsupported setting discovery source." },
+    "0x87D1FDEE": { "meaning": "Not applicable because it lost in conflict resolution.", "hint": "Another policy sets the same setting to a different value. Find the other policy (policy map: same setting, different value) and remove the duplicate." },
+    "0x87D1FDEF": { "meaning": "Failed to evaluate the rule." },
+    "0x87D1041C": { "meaning": "Win32 app: the app was not detected after the installation completed successfully.", "hint": "The detection rule doesn't match what is installed: wrong path/version/product code, the app updated itself (self-updating MSI), or the user uninstalled it." },
+    "0x8018000A": { "meaning": "The device is already enrolled." },
+    "0x8018002B": { "meaning": "Auto MDM enrollment failed.", "hint": "The UPN has an unverified or non-routable domain (e.g. .local), or MDM user scope is None." }
+  },
+  "facilities": [
+    { "mask": "0xFFFF0000", "value": "0x86000000", "meaning": "OMA-DM / SyncML processing error on the device.", "hint": "Check the CSP URI of the event: typo, unsupported node, or a value the CSP rejects." },
+    { "mask": "0xFFF00000", "value": "0x82B00000", "meaning": "Policy CSP (PolicyManager) error on the device.", "hint": "The setting is not supported on this edition/OS version, the value is outside the allowed range, or a required related setting is missing." },
+    { "mask": "0xFFFF0000", "value": "0x87D10000", "meaning": "Intune agent / configuration item status code." },
+    { "mask": "0xFFFF0000", "value": "0x80180000", "meaning": "MDM enrollment error (MENROLL_E_*).", "hint": "See 'Troubleshooting Windows device enrollment errors in Intune'." },
+    { "mask": "0xFFFF0000", "value": "0x801C0000", "meaning": "Device registration (dsreg) error.", "hint": "Check dsregcmd /status and the User Device Registration/Admin event log." }
+  ]
+}

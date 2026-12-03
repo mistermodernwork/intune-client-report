@@ -6,6 +6,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] – 2026-12-03
+
+Local diagnostics without a tenant sign-in: why a setting failed, which policy it came from, whether two policies conflict, and why the device is non-compliant, read on the device.
+
+### Added
+- **Error reasons**: the collector splits MDM failure events (404 *Command failure status* and others) into `Scope`, `Area`, `Setting`, `CspPath`, `Command`, `Result` and adds `SyncML`, `Reason` and `Hint` from the new table `data/mdm-error-codes.json` (SyncML status codes, Intune's `0x87D10000` + status such as `0x87D101F4` = `-2016345612` = SyncML 500, documented codes like `0x86000002` and `0x87D1FDEE`, code families, fallback to the Windows message). Applied settings with a failure get `State = Error` and `LastError`; a new issue counts failed settings.
+- **Code lookup**: type a code into the report search bar (`0x87D101F4`, `-2016345612`, `500`) or run `IntunePolicyCompare.exe --explain <code>`.
+- **Policy names and conflicts from policy exports**, no sign-in on the device: put Intune "Export JSON" files (settings catalog), custom OMA-URI profiles or compliance policies (Graph JSON) in a `policies` folder next to the EXE, or choose **Policy exports…** / `--policies <dir>`. Applied settings and errors get `PolicyName`, `Expected` and `ConflictReason`; settings that several policies set to different values are marked as conflicts; new tab **Policies (local)** with applied / different / errors / missing / conflicts per policy. The search finds policy names.
+- **Compliance** section: BitLocker, storage encryption, Secure Boot, code integrity, TPM, firewall, antivirus, Defender, real-time protection, antispyware, signature age, password and OS version checked on the device, named like the Graph compliance properties. With a compliance policy export: required value, policy name and state per check.
+- Win32 apps: `Name` from the IME log and `Reason` for the error code.
+- Intune Policy Compare: compliance checks and failed settings are compared (e.g. BitLocker off or a setting failing on one device only); baselines keep the compliance checks.
+- `docs/local-diagnostics.md`; sample policy exports in `tests/samples/policies`.
+
+### Changed
+- Errors are grouped by event id, CSP path and result instead of the full message.
+- Setting search: Compliance and Policies (local) rows are searchable, with their state.
+
 ## [1.1.0] – 2026-12-03
 
 Enterprise readiness: share reports safely, collect the whole fleet headless with Intune, verify where the EXEs come from.
@@ -50,6 +67,7 @@ First public release: **IntuneClientReport.exe** ("gpresult for Intune") and **I
 - Both GUIs scale with the display DPI (high-DPI mode in the project file, WFAC010) and open at 90 % of the screen working area.
 - Author is MisterModernWork.
 
-[Unreleased]: https://github.com/mistermodernwork/intune-client-report/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/mistermodernwork/intune-client-report/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/mistermodernwork/intune-client-report/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/mistermodernwork/intune-client-report/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/mistermodernwork/intune-client-report/releases/tag/v1.0.0

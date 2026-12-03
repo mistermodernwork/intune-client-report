@@ -12,7 +12,7 @@
     "SystemDiskFree": "88.1 / 237.9 GB",
     "TPMReady": true,
     "SecureBoot": true,
-    "BitLocker": "On / FullyEncrypted / XtsAes256",
+    "BitLocker": "Off / FullyDecrypted / None",
     "DefenderRTP": true,
     "DefenderSigAge": "2 days",
     "DefenderMode": "Normal"
@@ -30,7 +30,14 @@
     "TpmProtected": "YES"
   },
   "Enrollments": [
-    { "EnrollmentId": "22222222-2222-2222-2222-222222222222", "ProviderID": "MS DM Server", "UPN": "user2@contoso.com", "EnrollmentType": 6, "EnrollmentState": 1, "DiscoveryUrl": "https://enrollment.manage.microsoft.com/enrollmentserver/discovery.svc" }
+    {
+      "EnrollmentId": "22222222-2222-2222-2222-222222222222",
+      "ProviderID": "MS DM Server",
+      "UPN": "user2@contoso.com",
+      "EnrollmentType": 6,
+      "EnrollmentState": 1,
+      "DiscoveryUrl": "https://enrollment.manage.microsoft.com/enrollmentserver/discovery.svc"
+    }
   ],
   "CoManagement": {
     "SCCMClientInstalled": false,
@@ -38,27 +45,245 @@
     "Note": "Flags bitmask: see docs"
   },
   "AppliedPolicies": [
-    { "Scope": "Device", "Area": "Camera", "Setting": "AllowCamera", "Value": "1", "Sources": "MS DM Server", "CspPath": "./Device/Vendor/MSFT/Policy/Config/Camera/AllowCamera", "FriendlyName": "Allow Camera", "Description": "Disables or enables the camera.", "PolicyName": "WIN - Device Restrictions (Pilot)", "State": "OK" },
-    { "Scope": "Device", "Area": "Defender", "Setting": "AllowRealtimeMonitoring", "Value": "1", "Sources": "MS DM Server", "CspPath": "./Device/Vendor/MSFT/Policy/Config/Defender/AllowRealtimeMonitoring", "FriendlyName": "Allow Realtime Monitoring", "Description": "Allows or disallows Windows Defender Realtime Monitoring functionality.", "PolicyName": "WIN - Defender Antivirus", "State": "OK" },
-    { "Scope": "Device", "Area": "DeviceLock", "Setting": "DevicePasswordEnabled", "Value": "0", "Sources": "MS DM Server", "CspPath": "./Device/Vendor/MSFT/Policy/Config/DeviceLock/DevicePasswordEnabled", "FriendlyName": "Device Password Enabled", "Description": "Specifies whether device lock is enabled.", "PolicyName": "", "State": "OK" },
-    { "Scope": "Device", "Area": "Experience", "Setting": "AllowCortana", "Value": "0", "Sources": "MS DM Server", "CspPath": "./Device/Vendor/MSFT/Policy/Config/Experience/AllowCortana", "FriendlyName": "Allow Cortana", "Description": "Specifies whether Cortana is allowed on the device.", "PolicyName": "WIN - Device Restrictions (Pilot)", "State": "OK" },
-    { "Scope": "Device", "Area": "LocalPoliciesSecurityOptions", "Setting": "InteractiveLogon_MachineInactivityLimit", "Value": "900", "Sources": "MS DM Server", "CspPath": "./Device/Vendor/MSFT/Policy/Config/LocalPoliciesSecurityOptions/InteractiveLogon_MachineInactivityLimit", "FriendlyName": "Interactive Logon Machine Inactivity Limit", "Description": "Windows notices inactivity of a logon session and locks the screen after this many seconds.", "PolicyName": "WIN - Security Baseline", "State": "OK" },
-    { "Scope": "Device", "Area": "Update", "Setting": "DeferFeatureUpdatesPeriodInDays", "Value": "30", "Sources": "MS DM Server", "CspPath": "./Device/Vendor/MSFT/Policy/Config/Update/DeferFeatureUpdatesPeriodInDays", "FriendlyName": "Defer Feature Updates Period (Days)", "Description": "Defers feature updates for this many days.", "PolicyName": "WIN - Update Ring Broad", "State": "OK" },
-    { "Scope": "Device", "Area": "Update", "Setting": "DeferQualityUpdatesPeriodInDays", "Value": "7", "Sources": "MS DM Server", "CspPath": "./Device/Vendor/MSFT/Policy/Config/Update/DeferQualityUpdatesPeriodInDays", "FriendlyName": "Defer Quality Updates Period (Days)", "Description": "Defers quality updates for this many days.", "PolicyName": "WIN - Update Ring Broad", "State": "OK" },
-    { "Scope": "User", "Area": "Experience", "Setting": "AllowWindowsSpotlight", "Value": "0", "Sources": "MS DM Server", "CspPath": "./User/Vendor/MSFT/Policy/Config/Experience/AllowWindowsSpotlight", "FriendlyName": "Allow Windows Spotlight", "Description": "Specifies whether to turn off all Windows spotlight features at once.", "PolicyName": "", "State": "OK" }
+    {
+      "Scope": "Device",
+      "Area": "Camera",
+      "Setting": "AllowCamera",
+      "Value": "1",
+      "Sources": "MS DM Server",
+      "CspPath": "./Device/Vendor/MSFT/Policy/Config/Camera/AllowCamera",
+      "FriendlyName": "Allow Camera",
+      "Description": "Disables or enables the camera.",
+      "PolicyName": "WIN - Device Restrictions (Pilot)",
+      "State": "OK"
+    },
+    {
+      "Scope": "Device",
+      "Area": "Defender",
+      "Setting": "AllowRealtimeMonitoring",
+      "Value": "1",
+      "Sources": "MS DM Server",
+      "CspPath": "./Device/Vendor/MSFT/Policy/Config/Defender/AllowRealtimeMonitoring",
+      "FriendlyName": "Allow Realtime Monitoring",
+      "Description": "Allows or disallows Windows Defender Realtime Monitoring functionality.",
+      "PolicyName": "WIN - Defender Antivirus",
+      "State": "OK"
+    },
+    {
+      "Scope": "Device",
+      "Area": "DeviceLock",
+      "Setting": "DevicePasswordEnabled",
+      "Value": "0",
+      "Sources": "MS DM Server",
+      "CspPath": "./Device/Vendor/MSFT/Policy/Config/DeviceLock/DevicePasswordEnabled",
+      "FriendlyName": "Device Password Enabled",
+      "Description": "Specifies whether device lock is enabled.",
+      "PolicyName": "",
+      "State": "OK"
+    },
+    {
+      "Scope": "Device",
+      "Area": "Experience",
+      "Setting": "AllowCortana",
+      "Value": "0",
+      "Sources": "MS DM Server",
+      "CspPath": "./Device/Vendor/MSFT/Policy/Config/Experience/AllowCortana",
+      "FriendlyName": "Allow Cortana",
+      "Description": "Specifies whether Cortana is allowed on the device.",
+      "PolicyName": "WIN - Device Restrictions (Pilot)",
+      "State": "OK"
+    },
+    {
+      "Scope": "Device",
+      "Area": "LocalPoliciesSecurityOptions",
+      "Setting": "InteractiveLogon_MachineInactivityLimit",
+      "Value": "900",
+      "Sources": "MS DM Server",
+      "CspPath": "./Device/Vendor/MSFT/Policy/Config/LocalPoliciesSecurityOptions/InteractiveLogon_MachineInactivityLimit",
+      "FriendlyName": "Interactive Logon Machine Inactivity Limit",
+      "Description": "Windows notices inactivity of a logon session and locks the screen after this many seconds.",
+      "PolicyName": "WIN - Security Baseline",
+      "State": "OK"
+    },
+    {
+      "Scope": "Device",
+      "Area": "Update",
+      "Setting": "DeferFeatureUpdatesPeriodInDays",
+      "Value": "30",
+      "Sources": "MS DM Server",
+      "CspPath": "./Device/Vendor/MSFT/Policy/Config/Update/DeferFeatureUpdatesPeriodInDays",
+      "FriendlyName": "Defer Feature Updates Period (Days)",
+      "Description": "Defers feature updates for this many days.",
+      "PolicyName": "WIN - Update Ring Broad",
+      "State": "OK"
+    },
+    {
+      "Scope": "Device",
+      "Area": "Update",
+      "Setting": "DeferQualityUpdatesPeriodInDays",
+      "Value": "7",
+      "Sources": "MS DM Server",
+      "CspPath": "./Device/Vendor/MSFT/Policy/Config/Update/DeferQualityUpdatesPeriodInDays",
+      "FriendlyName": "Defer Quality Updates Period (Days)",
+      "Description": "Defers quality updates for this many days.",
+      "PolicyName": "WIN - Update Ring Broad",
+      "State": "OK"
+    },
+    {
+      "Scope": "User",
+      "Area": "Experience",
+      "Setting": "AllowWindowsSpotlight",
+      "Value": "0",
+      "Sources": "MS DM Server",
+      "CspPath": "./User/Vendor/MSFT/Policy/Config/Experience/AllowWindowsSpotlight",
+      "FriendlyName": "Allow Windows Spotlight",
+      "Description": "Specifies whether to turn off all Windows spotlight features at once.",
+      "PolicyName": "",
+      "State": "OK"
+    }
   ],
   "Conflicts": [],
-  "Errors": [],
+  "Errors": [
+    {
+      "LastSeen": "2026-12-03 07:52:40",
+      "Count": 2,
+      "Log": "Admin",
+      "Id": 404,
+      "Level": "Error",
+      "Scope": "Device",
+      "Area": "Update",
+      "Setting": "DeferQualityUpdatePeriodInDays",
+      "FriendlyName": "",
+      "CspPath": "./Device/Vendor/MSFT/Policy/Config/Update/DeferQualityUpdatePeriodInDays",
+      "Command": "Add: from Replace or Add",
+      "Result": "0x86000002",
+      "SyncML": "",
+      "Reason": "OMA-DM: target node not found (seen for a typo in the OMA-URI).",
+      "Hint": "Check the OMA-URI letter by letter against the CSP documentation, and that the CSP exists on this Windows version/edition.",
+      "Source": "MS DM Server",
+      "Message": "MDM ConfigurationManager: Command failure status. CSP URI: (./Device/Vendor/MSFT/Policy/Config/Update/DeferQualityUpdatePeriodInDays), Result: (Unknown Win32 Error code: 0x86000002)."
+    }
+  ],
+  "Compliance": [
+    {
+      "Check": "osVersion",
+      "Value": "10.0.26100.2605",
+      "Met": "",
+      "Detail": "Compared with osMinimumVersion / osMaximumVersion."
+    },
+    {
+      "Check": "bitLockerEnabled",
+      "Value": "ProtectionStatus=0",
+      "Met": "False",
+      "Detail": "Intune reads this through Device Health Attestation at boot: a change counts after the next restart."
+    },
+    {
+      "Check": "storageRequireEncryption",
+      "Value": "C:=0",
+      "Met": "False",
+      "Detail": "All fixed drives protected (ProtectionStatus 1)."
+    },
+    {
+      "Check": "secureBootEnabled",
+      "Value": "True",
+      "Met": "True",
+      "Detail": "Intune reads this through Device Health Attestation at boot: a change counts after the next restart."
+    },
+    {
+      "Check": "codeIntegrityEnabled",
+      "Value": "no test signing, integrity checks on",
+      "Met": "True",
+      "Detail": "Intune reads this through Device Health Attestation at boot: a change counts after the next restart."
+    },
+    {
+      "Check": "tpmRequired",
+      "Value": "Present=True Ready=True",
+      "Met": "True",
+      "Detail": ""
+    },
+    {
+      "Check": "activeFirewallRequired",
+      "Value": "Domain=True, Private=True, Public=True",
+      "Met": "True",
+      "Detail": "All firewall profiles on."
+    },
+    {
+      "Check": "antivirusRequired",
+      "Value": "Microsoft Defender Antivirus=on",
+      "Met": "True",
+      "Detail": "Registered and enabled in Windows Security Center."
+    },
+    {
+      "Check": "defenderEnabled",
+      "Value": "AMServiceEnabled=True",
+      "Met": "True",
+      "Detail": ""
+    },
+    {
+      "Check": "rtpEnabled",
+      "Value": "RealTimeProtectionEnabled=True",
+      "Met": "True",
+      "Detail": ""
+    },
+    {
+      "Check": "antiSpywareRequired",
+      "Value": "AntispywareEnabled=True",
+      "Met": "True",
+      "Detail": "Microsoft Defender."
+    },
+    {
+      "Check": "signatureOutOfDate",
+      "Value": "signature age 0 day(s)",
+      "Met": "True",
+      "Detail": "Met = security intelligence is up to date."
+    },
+    {
+      "Check": "passwordRequired",
+      "Value": "DeviceLock/DevicePasswordEnabled=0",
+      "Met": "True",
+      "Detail": "DevicePasswordEnabled 0 = password required."
+    }
+  ],
   "Win32Apps": [
-    { "User": "00000000-0000-0000-0000-000000000000", "AppId": "aaaaaaaa-0000-0000-0000-000000000001", "EnforcementState": 5000, "ErrorCode": -2016345060, "Result": "Error" },
-    { "User": "00000000-0000-0000-0000-000000000000", "AppId": "aaaaaaaa-0000-0000-0000-000000000002", "EnforcementState": 1000, "ErrorCode": 0, "Result": "Installed" }
+    {
+      "User": "00000000-0000-0000-0000-000000000000",
+      "AppId": "aaaaaaaa-0000-0000-0000-000000000001",
+      "Name": "Contoso VPN Client",
+      "EnforcementState": 5000,
+      "ErrorCode": -2016345060,
+      "Result": "Error",
+      "Reason": "Win32 app: the app was not detected after the installation completed successfully."
+    },
+    {
+      "User": "00000000-0000-0000-0000-000000000000",
+      "AppId": "aaaaaaaa-0000-0000-0000-000000000002",
+      "Name": "Contoso Toolbox",
+      "EnforcementState": 1000,
+      "ErrorCode": 0,
+      "Result": "Installed",
+      "Reason": ""
+    }
   ],
   "Scripts": [
-    { "User": "00000000-0000-0000-0000-000000000000", "PolicyId": "bbbbbbbb-0000-0000-0000-000000000001", "Result": "Success", "ErrorCode": 0, "LastExecution": "2026-12-02 18:10:00" }
+    {
+      "User": "00000000-0000-0000-0000-000000000000",
+      "PolicyId": "bbbbbbbb-0000-0000-0000-000000000001",
+      "Result": "Success",
+      "ErrorCode": 0,
+      "LastExecution": "2026-12-02 18:10:00"
+    }
   ],
   "LastMdmSync": "2026-12-02 18:05:00",
   "Issues": [
-    { "Area": "Entra", "Severity": "Medium", "Issue": "No Primary Refresh Token for current user (SSO/CA issues likely)" },
-    { "Area": "Apps", "Severity": "Medium", "Issue": "1 Win32 app(s) in error state" }
+    {
+      "Area": "Entra",
+      "Severity": "Medium",
+      "Issue": "No Primary Refresh Token for current user (SSO/CA issues likely)"
+    },
+    {
+      "Area": "Apps",
+      "Severity": "Medium",
+      "Issue": "1 Win32 app(s) in error state"
+    }
   ]
 }

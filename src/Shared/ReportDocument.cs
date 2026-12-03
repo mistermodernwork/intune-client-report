@@ -17,6 +17,9 @@ public sealed class ReportRow
 
     public bool Has(string column) => cells.ContainsKey(column);
 
+    /// <summary>Sets a cell (used when a report is enriched locally, e.g. with the policy map).</summary>
+    public void Set(string column, string value) => cells[column] = value ?? "";
+
     public IReadOnlyDictionary<string, string> Cells => cells;
 }
 
@@ -35,6 +38,22 @@ public sealed class ReportSection
     public bool IsObject { get; }
     public List<string> Columns { get; } = new();
     public List<ReportRow> Rows { get; } = new();
+
+    /// <summary>Adds the column if it is missing (keeps the order of existing columns).</summary>
+    public void EnsureColumn(string column, string after = null)
+    {
+        if (Columns.Contains(column, StringComparer.OrdinalIgnoreCase)) return;
+        int i = after == null ? -1 : Columns.FindIndex(c => string.Equals(c, after, StringComparison.OrdinalIgnoreCase));
+        if (i >= 0) Columns.Insert(i + 1, column); else Columns.Add(column);
+    }
+
+    public ReportRow AddRow(IDictionary<string, string> cells)
+    {
+        foreach (var c in cells.Keys) EnsureColumn(c);
+        var row = new ReportRow(cells);
+        Rows.Add(row);
+        return row;
+    }
 }
 
 /// <summary>A report JSON written by Get-IntuneClientReport.ps1 (or a baseline saved by Intune Policy Compare).</summary>
@@ -56,6 +75,19 @@ public sealed class ReportDocument
         sections.FirstOrDefault(s => string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase));
 
     public int TotalRows => sections.Sum(s => s.Rows.Count);
+
+    /// <summary>The section, created empty (in the order of <see cref="Shared.Sections.All"/>) if the report has none.</summary>
+    public ReportSection GetOrAddSection(string key)
+    {
+        var existing = this[key];
+        if (existing != null) return existing;
+        var info = Shared.Sections.Find(key) ?? throw new ArgumentException($"Unknown section {key}.");
+        var section = new ReportSection(info, isObject: false);
+        int order = Shared.Sections.All.ToList().IndexOf(info);
+        int at = sections.FindIndex(s => Shared.Sections.All.ToList().IndexOf(s.Info) > order);
+        if (at < 0) sections.Add(section); else sections.Insert(at, section);
+        return section;
+    }
 
     public static ReportDocument Load(string path) => Parse(File.ReadAllText(path), path);
 

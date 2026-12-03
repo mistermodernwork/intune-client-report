@@ -43,8 +43,11 @@ public static class CollectorRunner
             using (var f = File.Create(ps1)) s.CopyTo(f);
             using (var s = SettingCatalog.OpenEmbeddedStream())
             using (var f = File.Create(cat)) s?.CopyTo(f);
+            string codes = Path.Combine(tmp, "mdm-error-codes.json");
+            using (var s = ErrorCodes.OpenEmbeddedStream())
+            using (var f = File.Create(codes)) s?.CopyTo(f);
 
-            var args = $"-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\" -OutputPath \"{o.OutputPath.TrimEnd('\\')}\" -Days {o.Days} -CatalogPath \"{cat}\" -NoOpen";
+            var args = $"-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\" -OutputPath \"{o.OutputPath.TrimEnd('\\')}\" -Days {o.Days} -CatalogPath \"{cat}\" -ErrorCodesPath \"{codes}\" -NoOpen";
             if (o.ResolveWithGraph) args += " -ResolveWithGraph";
             if (o.IncludeMdmDiag) args += " -IncludeMdmDiag";
 

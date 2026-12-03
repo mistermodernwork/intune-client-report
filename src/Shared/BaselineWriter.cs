@@ -7,13 +7,14 @@ namespace IntuneTools.Shared;
 /// "Save as baseline": writes the comparable sections of a report (golden device) as a baseline JSON.
 /// Ignored names (device identities, timestamps) are left out, so the file can be shared.
 /// A baseline loads like any report (ReportDocument) and can be used as A or B.
+/// Errors are not kept: a baseline is the target state, so a failed setting on a device shows as a difference.
 /// </summary>
 public static class BaselineWriter
 {
     private static readonly string[] Kept =
     {
         Sections.AppliedPolicies, Sections.Conflicts, Sections.Win32Apps, Sections.Scripts, Sections.Enrollments,
-        Sections.GraphPolicyStates, Sections.EntraJoin, Sections.CoManagement, Sections.Hardware,
+        Sections.GraphPolicyStates, Sections.Compliance, Sections.EntraJoin, Sections.CoManagement, Sections.Hardware,
     };
 
     public static string ToJson(ReportDocument doc, string name, IgnoreList ignore = null)

@@ -1,0 +1,40 @@
+{
+  "name": "WIN - Device Restrictions",
+  "description": "Demo export (Intune admin center: Configuration > policy > ... > Export JSON).",
+  "platforms": "windows10",
+  "technologies": "mdm",
+  "settings": [
+    {
+      "@odata.type": "#microsoft.graph.deviceManagementConfigurationSetting",
+      "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_policy_config_camera_allowcamera",
+        "choiceSettingValue": { "value": "device_vendor_msft_policy_config_camera_allowcamera_0", "children": [] }
+      }
+    },
+    {
+      "@odata.type": "#microsoft.graph.deviceManagementConfigurationSetting",
+      "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_policy_config_browser_allowsmartscreen",
+        "choiceSettingValue": { "value": "device_vendor_msft_policy_config_browser_allowsmartscreen_1", "children": [] }
+      }
+    },
+    {
+      "@odata.type": "#microsoft.graph.deviceManagementConfigurationSetting",
+      "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_policy_config_experience_allowcortana",
+        "choiceSettingValue": { "value": "device_vendor_msft_policy_config_experience_allowcortana_0", "children": [] }
+      }
+    },
+    {
+      "@odata.type": "#microsoft.graph.deviceManagementConfigurationSetting",
+      "settingInstance": {
+        "@odata.type": "#microsoft.graph.deviceManagementConfigurationChoiceSettingInstance",
+        "settingDefinitionId": "device_vendor_msft_policy_config_experience_allowwindowstips",
+        "choiceSettingValue": { "value": "device_vendor_msft_policy_config_experience_allowwindowstips_0", "children": [] }
+      }
+    }
+  ]
+}
