@@ -13,9 +13,10 @@ Sample files with dummy data: [`tests/samples/`](../tests/samples).
 | `AppliedPolicies` | array | see below |
 | `Conflicts` | array | `Type` (`Multiple MDM providers` / `GPO + MDM overlap`), `Scope`, `Area`, `Setting`, `Detail` |
 | `Errors` | array | `LastSeen`, `Count`, `Log`, `Id`, `Level`, `Scope`, `Area`, `Setting`, `FriendlyName`, `CspPath`, `Command`, `Result` (hex), `SyncML`, `Reason`, `Hint`, `Source`, `Message` (grouped by Id + CSP path + result). Older reports have only `LastSeen` … `Level` and `Message`. |
+| `ImeErrors` | array | `LastSeen`, `Count`, `Log` (IME log name), `Component`, `Level` (`Error`/`Warning`), `AppId`, `Name`, `Code` (hex HRESULT or exit code), `Reason`, `Hint`, `Message` (grouped by log + app + code + message) |
 | `Compliance` | array | `Check` (Graph `windows10CompliancePolicy` property, e.g. `bitLockerEnabled`), `Value` (what the device has), `Met` (`True`/`False`/empty = unknown), `Detail` |
-| `Win32Apps` | array | `User`, `AppId`, `Name` (from the IME log, may be empty), `EnforcementState`, `ErrorCode`, `Result`, `Reason` |
-| `Scripts` | array | `User`, `PolicyId`, `Result`, `ErrorCode`, `LastExecution` |
+| `Win32Apps` | array | `User`, `AppId`, `Name` (from the IME log, may be empty), `EnforcementState`, `ErrorCode`, `Result` (state family), `Reason`, `Hint`, `Applicability`, `LogDetail` (latest IME log error for the app) |
+| `Scripts` | array | `User`, `PolicyId`, `Result`, `ErrorCode`, `Reason`, `Hint`, `LastExecution`, `LogDetail` |
 | `GraphPolicyStates` | array | only with `-ResolveWithGraph`: `PolicyName`, `State`, `Platform`, `Problems` |
 | `GraphCompliance` | string | only with `-ResolveWithGraph` |
 | `LastMdmSync` | string | last run of the MDM sync task |

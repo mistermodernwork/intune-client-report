@@ -1,6 +1,6 @@
 # Intune Client Report
 
-![version](https://img.shields.io/badge/version-1.2.0-blue) ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-1.3.0-blue) ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4) ![license](https://img.shields.io/badge/license-MIT-green)
 
 **gpresult for Intune.** Two portable Windows tools (single EXE each, no .NET install needed):
 
@@ -18,7 +18,7 @@
 - **Without a tenant sign-in**: failed settings with the CSP path, result code, SyncML status, reason and next step (e.g. `0x87D101F4` = SyncML 500); policy names, expected values and conflicts between policies from Intune "Export JSON" files in a `policies` folder; local compliance checks (BitLocker, Secure Boot, firewall, Defender, OS version, …) against an exported compliance policy. See [docs/local-diagnostics.md](docs/local-diagnostics.md).
 - MDM / Entra ID / device registration errors from the event logs (grouped, with counts).
 - Entra join and PRT state, MDM enrollment, last sync, co-management flags.
-- Intune Win32 app and PowerShell script results.
+- Intune Win32 app and PowerShell script results, and **every Intune Management Extension log error in plain words** (MSI/installer exit codes like 1603, app codes like 0x87D1041C, download, hash, timeout, sign-in, proxy, script signature, detection …) with the app name and a next step.
 - Hardware and security: model, BIOS, OS build, TPM, Secure Boot, BitLocker, Defender.
 - Optional: Intune policy names and per-setting conflict/error via Microsoft Graph.
 - HTML and JSON report; open a JSON from another device with **Open JSON…**.
@@ -55,6 +55,7 @@ Start `IntuneClientReport.exe` (it asks for admin rights) and click **Run report
 IntuneClientReport.exe --json \\server\reports\IntuneClientReport-PC-DEMO01.json --search camera
 IntuneClientReport.exe --policies \\server\intune\policy-exports
 IntunePolicyCompare.exe --explain -2016345612
+IntunePolicyCompare.exe --explain 1603
 ```
 
 The collector also runs on its own (Windows PowerShell 5.1 or PowerShell 7, as admin):
