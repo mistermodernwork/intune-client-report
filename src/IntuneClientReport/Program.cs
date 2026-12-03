@@ -47,6 +47,7 @@ public class MainForm : Form
     private readonly Button btnPolicies = new() { Text = "Policy exports…", AutoSize = true, MinimumSize = new Size(90, 30) };
     private readonly ToolTip tip = new() { AutoPopDelay = 30000 };
     private readonly CheckBox chkGraph = new() { Text = "Resolve policy names via Graph", AutoSize = true };
+    private readonly CheckBox chkDeviceCode = new() { Text = "Sign in with code on another device", AutoSize = true };
     private readonly CheckBox chkDiag = new() { Text = "Include MDMDiagReport", AutoSize = true };
     private readonly NumericUpDown numDays = new() { Minimum = 1, Maximum = 60, Value = 7, Width = 50 };
     private readonly TextBox txtFilter = new() { Width = 200, PlaceholderText = "Filter current tab…" };
@@ -86,7 +87,7 @@ public class MainForm : Form
         {
             btnRun, btnOpen, btnHtml, btnFolder, btnExport, btnRedact, btnPolicies,
             new Label { Text = "Event days:", AutoSize = true, Padding = new Padding(10, 8, 0, 0) }, numDays,
-            Pad(chkGraph), Pad(chkDiag), Pad(txtFilter),
+            Pad(chkGraph), Pad(chkDeviceCode), Pad(chkDiag), Pad(txtFilter),
         });
         var searchBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 6, 8, 4), WrapContents = false, BackColor = Color.FromArgb(240, 246, 252) };
         searchBar.Controls.AddRange(new Control[] { txtSearch, Pad(chkExact), Pad(chkValues), Pad(lblSearch) });
@@ -107,6 +108,8 @@ public class MainForm : Form
         btnExport.Click += (_, _) => ExportCsv();
         btnRedact.Click += (_, _) => SaveRedacted();
         btnPolicies.Click += (_, _) => ChoosePolicyFolder();
+        tip.SetToolTip(chkGraph, "Sign in to Microsoft Graph (delegated, Microsoft Graph PowerShell app: no app registration, no client secret).\nAdds policy names, per-policy state and the Windows Autopilot registration. Needs the Microsoft.Graph.Authentication module.");
+        tip.SetToolTip(chkDeviceCode, "Like Graph, but you sign in on your phone or admin PC with the code shown in the log:\nno admin credentials are typed on this device.");
         tip.SetToolTip(btnPolicies, "Folder with Intune policy exports (settings catalog: Export JSON; custom OMA-URI and compliance policies as Graph JSON).\nShows policy names, expected values and conflicts between policies without any sign-in on this device.");
         txtFilter.TextChanged += (_, _) => ApplyFilter();
         tabs.SelectedIndexChanged += (_, _) => ApplyFilter();
@@ -141,8 +144,9 @@ public class MainForm : Form
             var o = new CollectOptions
             {
                 OutputPath = outDir, Days = (int)numDays.Value,
-                ResolveWithGraph = chkGraph.Checked, IncludeMdmDiag = chkDiag.Checked,
-                ShowWindow = chkGraph.Checked, // Graph sign-in may need interaction
+                ResolveWithGraph = chkGraph.Checked || chkDeviceCode.Checked, UseDeviceCode = chkDeviceCode.Checked,
+                IncludeMdmDiag = chkDiag.Checked,
+                ShowWindow = chkGraph.Checked || chkDeviceCode.Checked, // Graph sign-in needs interaction (the device code is shown in that window)
             };
             var r = await CollectorRunner.RunAsync(o, AppendLog);
             htmlPath = r.HtmlPath;
@@ -362,7 +366,8 @@ public class MainForm : Form
             else if (key == Sections.Conflicts) c = Color.LemonChiffon;
             else if (key == Sections.AppliedPolicies) c = Cell("State") switch { "Conflict" => Color.LemonChiffon, "Error" => Color.MistyRose, _ => null };
             else if (key == Sections.Errors) c = Cell("Level") is "Warning" or "Warnung" ? Color.LemonChiffon : Color.MistyRose;
-            else if (key == Sections.ImeErrors) c = Cell("Level") == "Warning" ? Color.LemonChiffon : Color.MistyRose;
+            else if (key is Sections.ImeErrors or Sections.EventErrors) c = Cell("Level") == "Warning" ? Color.LemonChiffon : Color.MistyRose;
+            else if (key == Sections.Autopilot) c = Cell("State") switch { "Error" => Color.MistyRose, "Warning" => Color.LemonChiffon, "OK" => Color.Honeydew, _ => null };
             else if (key == Sections.Compliance) c = Cell("State") switch { "Error" => Color.MistyRose, "Warning" => Color.LemonChiffon, _ => Cell("Met") == "False" ? Color.LemonChiffon : null };
             else if (key == Sections.PolicyMap) c = N(Cell("Errors")) > 0 ? Color.MistyRose
                 : N(Cell("Conflicts")) + N(Cell("Missing")) + N(Cell("Different")) > 0 ? Color.LemonChiffon : Color.Honeydew;

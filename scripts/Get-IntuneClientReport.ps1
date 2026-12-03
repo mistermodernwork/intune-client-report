@@ -11,6 +11,9 @@
       - MDM event log errors, IME Win32 app and script results
       - Why a setting failed: CSP URI, command, result code, SyncML status, reason and next step
       - Compliance checks as Intune names them (BitLocker, Secure Boot, TPM, firewall, AV, OS version)
+      - Windows Autopilot / device preparation: profile, requirements, Enrollment Status Page tracking
+      - Important event log errors (Autopilot, OOBE, provisioning, crashes, disk, services, updates,
+        BitLocker, LAPS), each with a reason
     Intune policy NAMES are not stored on the device. Without any sign-in: put the policies'
     "Export JSON" files into a 'policies' folder next to IntuneClientReport.exe (see docs). Or use
     -ResolveWithGraph for per-policy state from Microsoft Graph (needs a sign-in).
@@ -23,7 +26,13 @@
 
 .PARAMETER ResolveWithGraph
     Connect to Graph (Microsoft.Graph.Authentication) and pull device configuration states.
-    Required scope: DeviceManagementConfiguration.Read.All, DeviceManagementManagedDevices.Read.All
+    Required scope: DeviceManagementConfiguration.Read.All, DeviceManagementManagedDevices.Read.All,
+    DeviceManagementServiceConfig.Read.All (Autopilot registration). Delegated sign-in with the Microsoft
+    Graph PowerShell app: no app registration and no client secret.
+
+.PARAMETER UseDeviceCode
+    Like -ResolveWithGraph, but sign in with a device code on another device (phone, admin PC):
+    no credentials are typed on the device that is being checked.
 
 .PARAMETER IncludeMdmDiag
     Also run MdmDiagnosticsTool.exe and save the native MDMDiagReport next to the report.
@@ -41,6 +50,15 @@
     Only read the IME logs and write { ImeErrors, AppNames } as JSON to stdout. No admin check, no files.
     Example: .\Get-IntuneClientReport.ps1 -ImeLogOnly -ImeLogPath C:\Temp\IMELogs -Days 30
 
+.PARAMETER EventLogPath
+    Read the event logs from a folder instead of this device: .evtx files (Event Viewer export,
+    MdmDiagnosticsTool output) or .json files (Get-WinEvent | Select-Object LogName, Id, Level,
+    ProviderName, TimeCreated, Message | ConvertTo-Json).
+
+.PARAMETER EventsOnly
+    Only write { EventErrors } as JSON to stdout (live logs or -EventLogPath). No admin check, no files.
+    Example: .\Get-IntuneClientReport.ps1 -EventsOnly -EventLogPath C:\Temp\AutopilotLogs -Days 30
+
 .PARAMETER CatalogPath
     Settings catalog JSON (tools/Update-SettingCatalog.ps1) for friendly names and descriptions.
     Default: ..\data\settings-catalog.json next to the script. IntuneClientReport.exe passes its
@@ -50,10 +68,12 @@
     .\Get-IntuneClientReport.ps1 -IncludeMdmDiag
 .EXAMPLE
     .\Get-IntuneClientReport.ps1 -ResolveWithGraph -Days 14
+.EXAMPLE
+    .\Get-IntuneClientReport.ps1 -UseDeviceCode
 
 .NOTES
     Author : MisterModernWork
-    Version: 1.3.0 (2026-12-03)
+    Version: 1.4.0 (2026-12-03)
     Requires: Windows PowerShell 5.1+ / PowerShell 7, run as administrator
 #>
 [CmdletBinding()]
@@ -66,6 +86,9 @@ param(
     [string]$ErrorCodesPath,
     [string]$ImeLogPath = (Join-Path $env:ProgramData 'Microsoft\IntuneManagementExtension\Logs'),
     [switch]$ImeLogOnly,
+    [string]$EventLogPath,
+    [switch]$EventsOnly,
+    [switch]$UseDeviceCode,
     [switch]$NoOpen
 )
 
@@ -251,6 +274,95 @@ function ConvertTo-ImeErrorList {
         }
     } | Sort-Object LastSeen -Descending | Select-Object -First 300)
 }
+
+function Get-EventReason {
+    # Reason for an event log entry: known event (log|id, optional provider), failed OOBE step
+    # (CloudExperienceHost web app event name), then the result code in the message.
+    param([string]$Short, [int]$Id, [string]$Provider, [string]$Message)
+    $code = $null; $name = ''
+    if ($Message -match "Name:\s*'([^']+)'") { $name = $Matches[1] }
+    if ($Message -match '"errorCode"\s*:\s*(-?\d+)') { $code = [uint32]([int64]$Matches[1] -band 4294967295) }
+    elseif ($Message -match '0x([0-9A-Fa-f]{8})\b') { $code = ConvertFrom-HexText $Matches[1] }
+    if ($null -ne $code -and $code -eq 0) { $code = $null }
+    $why = if ($null -ne $code) { Get-ErrorReason $code } else { $null }
+    $known = $null
+    if ($errCodes) {
+        if ($name) { $known = Get-TableEntry $errCodes.oobeEvents $name }
+        if (-not $known) {
+            $e = Get-TableEntry $errCodes.events "$Short|$Id"
+            if ($e -and (-not $e.provider -or $Provider -match "$($e.provider)")) { $known = $e }
+        }
+    }
+    $codeText = if ($null -ne $code) { '0x{0:X8}' -f $code } else { '' }
+    $reason = ''; $hint = ''
+    if ($known) { $reason = "$($known.reason)"; $hint = "$($known.hint)" }
+    elseif ($name) { $reason = "OOBE / Autopilot step failed: $(($name -replace '_', ' ').Trim())." }
+    if ($why -and -not ($reason -and $why.Kind -eq 'unknown')) {
+        $reason = if ($reason) { "$reason Code ${codeText}: $($why.Reason)" } else { $why.Reason }
+        if (-not $hint) { $hint = $why.Hint }
+    }
+    [pscustomobject]@{ Code = $codeText; Reason = $reason; Hint = "$hint"; StepName = $name }
+}
+
+function Read-EventRecord {
+    # Live event logs from the table (eventLogs), or a folder with .evtx files (event viewer export,
+    # MdmDiagnosticsTool output) or .json files (Get-WinEvent ... | Select LogName, Id, Level, ProviderName, TimeCreated, Message | ConvertTo-Json).
+    param([datetime]$Since, [string]$Path)
+    if ($Path) {
+        foreach ($f in Get-ChildItem -LiteralPath $Path -File -ErrorAction SilentlyContinue) {
+            if ($f.Extension -eq '.json') {
+                try { $list = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json -ErrorAction Stop } catch { Write-Warning "$($f.Name): not a JSON event list ($($_.Exception.Message))"; continue }
+                foreach ($r in @($list)) { $r }
+            }
+            elseif ($f.Extension -eq '.evtx') {
+                try { Get-WinEvent -FilterHashtable @{ Path = $f.FullName; StartTime = $Since } -ErrorAction Stop } catch { Write-Verbose "$($f.Name): $($_.Exception.Message)" }
+            }
+        }
+        return
+    }
+    foreach ($d in @(if ($errCodes) { $errCodes.eventLogs })) {
+        $h = @{ LogName = "$($d.log)"; StartTime = $Since }
+        if ($d.ids) { $h.Id = [int[]]@($d.ids) } elseif ($d.levels) { $h.Level = [int[]]@($d.levels) }
+        $max = if ($d.match) { 3000 } else { 1000 }
+        try { Get-WinEvent -FilterHashtable $h -MaxEvents $max -ErrorAction Stop } catch { Write-Verbose "No events in $($d.log): $($_.Exception.Message)" }
+    }
+}
+
+function ConvertTo-EventErrorList {
+    # Important errors from the event logs in the table, grouped (log, id, code, first message line), with a reason.
+    param($Records)
+    $defs = @{}
+    foreach ($d in @(if ($errCodes) { $errCodes.eventLogs })) { $defs["$($d.log)".ToLowerInvariant()] = $d }
+    $levelNames = @{ 1 = 'Critical'; 2 = 'Error'; 3 = 'Warning'; 4 = 'Information'; 0 = 'Information' }
+    $rows = foreach ($r in @($Records)) {
+        if ($null -eq $r) { continue }
+        $d = $defs["$($r.LogName)".ToLowerInvariant()]
+        if (-not $d) { continue }
+        $id = [int]$r.Id; $lvl = [int]$r.Level; $msg = "$($r.Message)"
+        if ($d.ids) { if (@($d.ids) -notcontains $id) { continue } }
+        elseif ($d.levels -and @($d.levels) -notcontains $lvl) { continue }
+        $why = Get-EventReason -Short "$($d.short)" -Id $id -Provider "$($r.ProviderName)" -Message $msg
+        if ($d.match) {
+            # Only failed steps (a name with Failed / TimedOut / Error, or a non-zero errorCode)
+            if ($msg.IndexOf("$($d.match)", [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
+            if ($why.StepName -notmatch '(?i)fail|timed ?out|timeout|error' -and -not $why.Code) { continue }
+            if ($lvl -ge 4 -or $lvl -eq 0) { $lvl = 2 }
+        }
+        $first = (($msg -split "`r?`n") | Where-Object { $_.Trim() } | Select-Object -First 1)
+        if ("$first".Length -gt 300) { $first = "$first".Substring(0, 300) + '…' }
+        [pscustomobject]@{
+            Time = ConvertTo-ReportDate $r.TimeCreated; Log = "$($d.short)"; Id = $id; Level = $levelNames[$lvl]
+            Provider = ("$($r.ProviderName)" -replace '^Microsoft-Windows-', ''); Code = $why.Code; Reason = $why.Reason; Hint = $why.Hint; Message = "$first".Trim()
+        }
+    }
+    @($rows | Group-Object Log, Id, Code, Message | ForEach-Object {
+        $f = $_.Group | Sort-Object Time -Descending | Select-Object -First 1
+        [pscustomobject]@{
+            LastSeen = $f.Time; Count = $_.Count; Log = $f.Log; Id = $f.Id; Level = $f.Level; Provider = $f.Provider
+            Code = $f.Code; Reason = $f.Reason; Hint = $f.Hint; Message = $f.Message
+        }
+    } | Sort-Object LastSeen -Descending | Select-Object -First 300)
+}
 #endregion
 
 if ($ImeLogOnly) {
@@ -258,6 +370,11 @@ if ($ImeLogOnly) {
     $names = @{}
     $entries = @(Read-ImeLogEntry -Folder $ImeLogPath -Since (Get-Date).AddDays(-$Days) -AppNames $names)
     [pscustomobject]@{ ImeErrors = @(ConvertTo-ImeErrorList -Entries $entries -AppNames $names -KnownIds @($names.Keys)); AppNames = $names } | ConvertTo-Json -Depth 4
+    return
+}
+if ($EventsOnly) {
+    # Important event log errors only (live logs or -EventLogPath): no admin check, nothing written; JSON on stdout.
+    [pscustomobject]@{ EventErrors = @(ConvertTo-EventErrorList -Records @(Read-EventRecord -Since (Get-Date).AddDays(-$Days) -Path $EventLogPath)) } | ConvertTo-Json -Depth 4
     return
 }
 
@@ -703,11 +820,147 @@ $report.LastMdmSync = ConvertTo-ReportDate $lastSync
 if ($lastSync -and $lastSync -lt (Get-Date).AddDays(-1)) { $issues.Add([pscustomobject]@{Area='MDM';Severity='Medium';Issue="Last MDM sync $lastSync (> 24h)"}) }
 #endregion
 
+#region 6b. Windows Autopilot / device preparation, Enrollment Status Page, important event log errors
+$ap = [System.Collections.Generic.List[object]]::new()
+function Add-AutopilotRow {
+    param([string]$Area, [string]$Check, $Value, [string]$State = 'Info', [string]$Reason = '', [string]$Hint = '')
+    $ap.Add([pscustomobject]@{ Area = $Area; Check = $Check; Value = "$Value"; State = $State; Reason = $Reason; Hint = $Hint })
+}
+
+# Profile settings from the Autopilot service (documented: HKLM\SOFTWARE\Microsoft\Provisioning\Diagnostics\Autopilot)
+$apReg = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Provisioning\Diagnostics\Autopilot' -ErrorAction SilentlyContinue
+$ztdFile = Join-Path $env:windir 'ServiceState\wmansvc\AutopilotDDSZTDFile.json'   # profile cache (not documented)
+$ztd = if (Test-Path -LiteralPath $ztdFile) { try { [IO.File]::ReadAllText($ztdFile) | ConvertFrom-Json } catch { $null } } else { $null }
+$hasProfile = [bool]($apReg -and "$($apReg.CloudAssignedTenantId)".Trim())
+$report.AutopilotProfile = [pscustomobject]@{
+    CloudAssignedTenantId     = if ($apReg) { "$($apReg.CloudAssignedTenantId)" } else { '' }
+    CloudAssignedTenantDomain = if ($apReg) { "$($apReg.CloudAssignedTenantDomain)" } else { '' }
+    AadTenantId               = if ($apReg) { "$($apReg.AadTenantId)" } else { '' }
+    TenantMatched             = if ($apReg) { "$($apReg.TenantMatched)" } else { '' }
+    IsAutopilotDisabled       = if ($apReg) { "$($apReg.IsAutopilotDisabled)" } else { '' }
+    CloudAssignedOobeConfig   = if ($apReg) { "$($apReg.CloudAssignedOobeConfig)" } else { '' }
+    DeploymentProfileName     = if ($ztd) { "$($ztd.DeploymentProfileName)" } else { '' }
+    PolicyDownloadDate        = if ($ztd) { "$($ztd.PolicyDownloadDate)" } else { '' }
+}
+if ($hasProfile) {
+    Add-AutopilotRow 'Deployment' 'Type' 'Windows Autopilot (deployment profile)' 'OK' 'The device downloaded an Autopilot profile, so it is registered with Windows Autopilot.' 'A registered device runs the Autopilot profile, not a device preparation policy (unless it is associated).'
+    Add-AutopilotRow 'Profile' 'Tenant' $apReg.CloudAssignedTenantDomain 'Info'
+    if ($ztd -and $ztd.DeploymentProfileName) { Add-AutopilotRow 'Profile' 'Profile name' $ztd.DeploymentProfileName 'Info' '' 'From the profile cache AutopilotDDSZTDFile.json (not documented).' }
+    if ($ztd -and $null -ne $ztd.CloudAssignedDomainJoinMethod) {
+        Add-AutopilotRow 'Profile' 'Join type' $(if ("$($ztd.CloudAssignedDomainJoinMethod)" -eq '1') { 'Microsoft Entra hybrid join' } else { 'Microsoft Entra join' }) 'Info'
+    }
+    if ($ztd -and $ztd.PolicyDownloadDate) { Add-AutopilotRow 'Profile' 'Profile downloaded' $ztd.PolicyDownloadDate 'Info' }
+    if ("$($apReg.TenantMatched)" -eq '0') { Add-AutopilotRow 'Profile' 'Tenant matched' 'No' 'Error' 'The user signed in to a different tenant than the device is registered with.' 'Sign in with an account of the registration tenant, or register the device in the right tenant.' }
+    elseif ("$($apReg.TenantMatched)" -eq '1') { Add-AutopilotRow 'Profile' 'Tenant matched' 'Yes' 'OK' }
+    $oobe = 0
+    if ([int]::TryParse("$($apReg.CloudAssignedOobeConfig)", [ref]$oobe) -and $oobe -gt 0) {
+        $bits = [ordered]@{ 1 = 'SkipCortanaOptIn'; 2 = 'OobeUserNotLocalAdmin'; 4 = 'SkipExpressSettings'; 8 = 'SkipOemRegistration'; 16 = 'SkipEula' }
+        $on = @(foreach ($b in $bits.Keys) { if ($oobe -band $b) { $bits[$b] } })
+        $rest = $oobe -band (-bnot 31)
+        Add-AutopilotRow 'Profile' 'OOBE settings' ((@($on) + $(if ($rest) { "other bits 0x{0:X}" -f $rest })) -join ', ') 'Info' "CloudAssignedOobeConfig = $oobe." 'OobeUserNotLocalAdmin = the user is a standard user.'
+    }
+}
+elseif ($apReg -and "$($apReg.IsAutopilotDisabled)" -eq '1') {
+    Add-AutopilotRow 'Deployment' 'Autopilot profile' 'None' 'Info' 'Not registered with Windows Autopilot, or the profile could not be downloaded (network, firewall, timeout) during setup (IsAutopilotDisabled = 1).' 'Not needed for Autopilot device preparation. For an Autopilot profile: register the hardware hash and assign a profile.'
+}
+else { Add-AutopilotRow 'Deployment' 'Autopilot profile' 'None' 'Info' 'No Autopilot profile on this device.' }
+
+# Device preparation (Autopilot v2): Windows doesn't record it in a documented place. Indicators only.
+$dpHint = $null
+if (-not $hasProfile -and (Test-Path -LiteralPath $ImeLogPath)) {
+    $dpHint = Get-ChildItem -LiteralPath $ImeLogPath -Filter '*.log' -File -ErrorAction SilentlyContinue |
+        Select-String -Pattern 'DevicePreparation|device preparation|EnrollmentTimeGrouping' -List -ErrorAction SilentlyContinue | Select-Object -First 1
+}
+if (-not $hasProfile) {
+    if ($dpHint) { Add-AutopilotRow 'Deployment' 'Type' 'Autopilot device preparation (indicator)' 'Info' "The Intune Management Extension log $($dpHint.Filename) mentions device preparation." 'Windows does not record the deployment type in a documented place. The device preparation deployment report in Intune is the reference.' }
+    else { Add-AutopilotRow 'Deployment' 'Type' 'Not an Autopilot profile deployment' 'Info' 'Device preparation, Windows enrollment in OOBE or a manual enrollment: the device does not record which.' 'Intune > Devices > Monitor > Windows Autopilot device preparation deployments shows the deployment and its apps/scripts.' }
+}
+
+# Requirements for device preparation (documented): Windows 11 24H2+, or 22H2/23H2 with KB5035942 (build 2262x.3374); Entra join only
+$build = 0; [void][int]::TryParse("$($os.BuildNumber)", [ref]$build); $ubrN = 0; [void][int]::TryParse("$ubr", [ref]$ubrN)
+$osOk = $build -ge 26100 -or ($build -in 22621, 22631 -and $ubrN -ge 3374)
+Add-AutopilotRow 'Device preparation' 'Windows version' "$build.$ubrN" $(if ($osOk) { 'OK' } else { 'Warning' }) $(if ($osOk) { '' } else { 'Too old for Autopilot device preparation: needs Windows 11 24H2, or 22H2/23H2 with KB5035942 (build 22621/22631.3374) or later.' }) $(if ($osOk) { '' } else { 'Install the update, or use installation media dated April 2024 or later.' })
+if ($os.Caption -match 'Home') { Add-AutopilotRow 'Device preparation' 'Edition' $os.Caption 'Error' 'Windows Home is not supported for Autopilot or Intune enrollment (0x80180022).' 'Upgrade to Pro, Enterprise or Education.' }
+$joinText = if ($ds.DomainJoined -eq 'YES' -and $ds.AzureAdJoined -eq 'YES') { 'Microsoft Entra hybrid join' } elseif ($ds.AzureAdJoined -eq 'YES') { 'Microsoft Entra join' } elseif ($ds.DomainJoined -eq 'YES') { 'Active Directory only' } else { 'Not joined' }
+Add-AutopilotRow 'Device preparation' 'Join type' $joinText $(if ($joinText -eq 'Microsoft Entra join') { 'OK' } else { 'Warning' }) $(if ($joinText -eq 'Microsoft Entra join') { '' } else { 'Autopilot device preparation supports Microsoft Entra join only.' })
+$tpmVer = try { (Get-CimInstance -Namespace 'root/cimv2/Security/MicrosoftTpm' -ClassName Win32_Tpm -ErrorAction Stop).SpecVersion } catch { '' }
+$tpmOk = $tpm -and $tpm.TpmReady -and "$tpmVer" -match '^2\.0'
+Add-AutopilotRow 'Device' 'TPM' $(if ($tpm) { "Ready=$($tpm.TpmReady) Version=$("$tpmVer".Split(',')[0])" } else { 'not found' }) $(if ($tpmOk) { 'OK' } else { 'Warning' }) $(if ($tpmOk) { '' } else { 'Self-deploying mode, pre-provisioning and device association need TPM 2.0 (ready, not in reduced functionality mode).' })
+
+# Enrollment Status Page tracking (documented: HKLM\SOFTWARE\Microsoft\Windows\Autopilot\EnrollmentStatusTracking)
+$espRoot = 'HKLM:\SOFTWARE\Microsoft\Windows\Autopilot\EnrollmentStatusTracking'
+$provState = @{ 1 = @('Not installed', 'Warning'); 2 = @('Not required', 'OK'); 3 = @('Completed', 'OK'); 4 = @('Error', 'Error') }
+$appState  = @{ 1 = @('Not installed', 'Warning'); 2 = @('In progress', 'Warning'); 3 = @('Completed', 'OK'); 4 = @('Error', 'Error') }
+$rowsBeforeEsp = $ap.Count
+if (Test-Path $espRoot) {
+    foreach ($pp in Get-ChildItem "$espRoot\Device\DevicePreparation\PolicyProviders" -ErrorAction SilentlyContinue) {
+        $v = (Get-ItemProperty $pp.PSPath -ErrorAction SilentlyContinue).InstallationState
+        $st = $provState[[int]$v]; if (-not $st) { continue }
+        $what = if ($pp.PSChildName -eq 'Sidecar') { 'Intune Management Extension' } elseif ($pp.PSChildName -eq 'ConfigMgr') { 'Configuration Manager client' } else { $pp.PSChildName }
+        $why = switch ([int]$v) {
+            1 { "$what didn't install (or didn't start installing) during the ESP device preparation phase." }
+            4 { "$what failed to install during the ESP device preparation phase." }
+            default { '' }
+        }
+        $hint = if ([int]$v -in 1, 4) { if ($pp.PSChildName -eq 'ConfigMgr') { 'See %windir%\ccmsetup\Logs\ccmsetup.log; the client must come from Intune and its content from the CMG.' } else { 'Check the IME installation (IME log errors) and network access to Intune.' } } else { '' }
+        Add-AutopilotRow 'ESP: device preparation' $what $st[0] $st[1] $why $hint
+    }
+    $espScopes = @(@{ Area = 'ESP: device setup'; Path = "$espRoot\Device\Setup" })
+    foreach ($sid in Get-ChildItem $espRoot -ErrorAction SilentlyContinue | Where-Object PSChildName -match '^S-1-') { $espScopes += @{ Area = 'ESP: account setup'; Path = "$($sid.PSPath)\Setup" } }
+    foreach ($scope in $espScopes) {
+        foreach ($t in Get-ChildItem "$($scope.Path)\Apps\Tracking\Sidecar" -ErrorAction SilentlyContinue) {
+            $v = (Get-ItemProperty $t.PSPath -ErrorAction SilentlyContinue).InstallationState
+            $st = $appState[[int]$v]; if (-not $st) { continue }
+            $id = if ($t.PSChildName -match '([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})') { $Matches[1].ToLowerInvariant() } else { $t.PSChildName }
+            $name = $appNames[$id]; $label = if ($name) { "$name ($id)" } else { $id }
+            $why = switch ([int]$v) { 4 { 'The app failed during the ESP; the ESP stops installing apps after a failure.' } 2 { 'Still installing when the data was read (or the ESP ended while it ran).' } 1 { 'Not installed yet.' } default { '' } }
+            $hint = if ([int]$v -eq 4) { "See Win32 Apps / IME log errors for this app. $(Get-LogDetail $id)".Trim() } else { '' }
+            Add-AutopilotRow $scope.Area "Win32 app $label" $st[0] $st[1] $why $hint
+        }
+    }
+}
+if ($ap.Count -eq $rowsBeforeEsp) { Add-AutopilotRow 'ESP' 'Enrollment Status Page' 'No tracking data' 'Info' 'The ESP did not run on this device (device preparation doesn''t use it), or the data was removed.' }
+foreach ($en in Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Enrollments' -ErrorAction SilentlyContinue) {
+    $fs = Get-ItemProperty "$($en.PSPath)\FirstSync" -ErrorAction SilentlyContinue
+    if (-not $fs) { continue }
+    foreach ($n in 'SkipDeviceStatusPage', 'SkipUserStatusPage') {
+        if ($null -ne $fs.$n -and ([uint32]([int64]$fs.$n -band 4294967295)) -eq 4294967295) {
+            Add-AutopilotRow 'ESP' $n 'Skipped' 'Info' $(if ($n -eq 'SkipDeviceStatusPage') { 'The device setup phase was skipped by a custom setting (DMClient FirstSyncStatus).' } else { 'The account setup phase was skipped by a custom setting (DMClient FirstSyncStatus).' })
+        }
+    }
+}
+
+$report.EventErrors = @(ConvertTo-EventErrorList -Records @(Read-EventRecord -Since $since -Path $EventLogPath))
+$deployErrors = @($report.EventErrors | Where-Object { $_.Log -in 'Autopilot', 'Provisioning', 'Shell-Core', 'ManagementService' -and $_.Level -in 'Critical', 'Error' })
+if ($deployErrors.Count) { $issues.Add([pscustomobject]@{Area='Autopilot';Severity='High';Issue="$($deployErrors.Count) Autopilot / enrollment error(s) (see Event log errors: Reason, Hint)"}) }
+$sysErrors = @($report.EventErrors | Where-Object { $_.Log -notin 'Autopilot', 'Provisioning', 'Shell-Core', 'ManagementService' -and $_.Level -in 'Critical', 'Error' })
+if ($sysErrors.Count) { $issues.Add([pscustomobject]@{Area='Events';Severity='Medium';Issue="$($sysErrors.Count) important Windows error(s): crashes, disk, services, updates, BitLocker, LAPS (see Event log errors)"}) }
+$apBad = @($ap | Where-Object State -eq 'Error')
+if ($apBad.Count) { $issues.Add([pscustomobject]@{Area='Autopilot';Severity='High';Issue="$($apBad.Count) Autopilot / ESP check(s) failed (see Autopilot)"}) }
+#endregion
+
 #region 7. Optional – Graph: policy names + per-setting conflict/error
-if ($ResolveWithGraph) {
+if ($ResolveWithGraph -or $UseDeviceCode) {
     try {
         Import-Module Microsoft.Graph.Authentication -ErrorAction Stop
-        Connect-MgGraph -Scopes 'DeviceManagementConfiguration.Read.All','DeviceManagementManagedDevices.Read.All' -NoWelcome
+        # Delegated sign-in with the Microsoft Graph PowerShell public client: no app secret. -UseDeviceCode: sign in
+        # on another device (phone, admin PC) with the code shown here, so no credentials are typed on this device.
+        $scopes = 'DeviceManagementConfiguration.Read.All', 'DeviceManagementManagedDevices.Read.All', 'DeviceManagementServiceConfig.Read.All'
+        if ($UseDeviceCode) { Connect-MgGraph -Scopes $scopes -UseDeviceCode -NoWelcome } else { Connect-MgGraph -Scopes $scopes -NoWelcome }
+        try {
+            # Windows Autopilot registration in the service (hardware hash uploaded, profile assignment, group tag)
+            $serial = "$($bios.SerialNumber)".Trim() -replace "'", "''"
+            $wad = if ($serial) { (Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/beta/deviceManagement/windowsAutopilotDeviceIdentities?`$filter=contains(serialNumber,'$serial')").value | Select-Object -First 1 } else { $null }
+            if ($wad) {
+                $assign = "$($wad.deploymentProfileAssignmentStatus)"
+                Add-AutopilotRow 'Intune (Graph)' 'Registered with Windows Autopilot' 'Yes' 'OK'
+                Add-AutopilotRow 'Intune (Graph)' 'Group tag' $wad.groupTag 'Info'
+                Add-AutopilotRow 'Intune (Graph)' 'Profile assignment' $assign $(if ($assign -match '^assigned') { 'OK' } elseif ($assign -match 'fail') { 'Error' } else { 'Warning' }) $(if ($assign -notmatch '^assigned') { 'Without an assigned profile the device gets no Autopilot profile in OOBE.' } else { '' }) $(if ($assign -notmatch '^assigned') { 'Add the device to a group that has an Autopilot deployment profile assigned; assignment can take a few minutes.' } else { '' })
+                if ($wad.enrollmentState) { Add-AutopilotRow 'Intune (Graph)' 'Enrollment state' $wad.enrollmentState 'Info' }
+                if ($wad.lastContactedDateTime) { Add-AutopilotRow 'Intune (Graph)' 'Last contact with Autopilot' $wad.lastContactedDateTime 'Info' }
+            }
+            else { Add-AutopilotRow 'Intune (Graph)' 'Registered with Windows Autopilot' 'No' 'Info' 'No Autopilot device with this serial number in the tenant.' 'Fine for Autopilot device preparation. For an Autopilot profile, import the hardware hash.' }
+        } catch { Write-Warning "Autopilot lookup failed (needs DeviceManagementServiceConfig.Read.All): $_" }
         $aadId = $ds.DeviceId
         $md = (Invoke-MgGraphRequest -Method GET -Uri "https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$filter=azureADDeviceId eq '$aadId'").value | Select-Object -First 1
         if ($md) {
@@ -759,6 +1012,7 @@ if ($IncludeMdmDiag) {
 #endregion
 
 #region Output
+$report.Autopilot = @($ap)
 $report.AppliedPolicies = @($appliedOut | Select-Object Scope, Area, Setting, Value, Sources, CspPath, FriendlyName, Description, PolicyName, State, LastError, User)
 $report.Issues = @($issues)
 $json = Join-Path $OutputPath "IntuneClientReport-$env:COMPUTERNAME-$stamp.json"
@@ -784,6 +1038,8 @@ $sections = @(
     ConvertTo-HtmlSection 'Conflicts'          $conflicts
     if ($report.GraphPolicyStates) { ConvertTo-HtmlSection 'Intune Policies (Graph)' $report.GraphPolicyStates }
     ConvertTo-HtmlSection 'Errors (MDM / AAD / Device Registration)' ($report.Errors | Select-Object LastSeen, Count, Log, Id, Area, Setting, Command, Result, SyncML, Reason, Hint, Source, Message) 'Reason and Hint come from the result code (SyncML status, MDM/Intune code table, Windows message).'
+    ConvertTo-HtmlSection 'Windows Autopilot / ESP' $report.Autopilot 'Autopilot profile, device preparation requirements and Enrollment Status Page tracking read on the device. Intune (Graph) rows only with -ResolveWithGraph / -UseDeviceCode.'
+    ConvertTo-HtmlSection 'Event log errors' ($report.EventErrors | Select-Object LastSeen, Count, Log, Id, Level, Provider, Code, Reason, Hint, Message) 'Autopilot, provisioning and OOBE failures, crashes, disk, services, updates, BitLocker and LAPS.'
     ConvertTo-HtmlSection 'Compliance (checked locally)' $report.Compliance 'Names are the Intune compliance policy properties. Met = the requirement would be fulfilled if the policy requires it.'
     ConvertTo-HtmlSection 'Win32 Apps (IME)'   $apps
     ConvertTo-HtmlSection 'IME log errors' ($report.ImeErrors | Select-Object LastSeen, Count, Log, Level, Name, AppId, Code, Reason, Hint, Message) 'From the Intune Management Extension logs. Reason: result code, known message, exception or the message itself.' 

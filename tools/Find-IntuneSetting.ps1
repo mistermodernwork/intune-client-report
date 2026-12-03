@@ -70,9 +70,11 @@ $SectionList = @(
     @{ Key = 'GraphPolicyStates'; Title = 'Intune Policies (Graph)'; IsArray = $true  }
     @{ Key = 'Errors';            Title = 'Errors';                  IsArray = $true  }
     @{ Key = 'ImeErrors';         Title = 'IME log errors';          IsArray = $true  }
+    @{ Key = 'EventErrors';       Title = 'Event log errors';        IsArray = $true  }
     @{ Key = 'Compliance';        Title = 'Compliance';              IsArray = $true  }
     @{ Key = 'Win32Apps';         Title = 'Win32 Apps';              IsArray = $true  }
     @{ Key = 'Scripts';           Title = 'Scripts';                 IsArray = $true  }
+    @{ Key = 'Autopilot';         Title = 'Autopilot / ESP';         IsArray = $true  }
     @{ Key = 'EntraJoin';         Title = 'Entra ID';                IsArray = $false }
     @{ Key = 'Enrollments';       Title = 'Enrollments';             IsArray = $true  }
     @{ Key = 'CoManagement';      Title = 'Co-Management';           IsArray = $false }
@@ -186,6 +188,8 @@ function Get-RowState {
         'Conflicts' { return 'Conflict' }
         'Errors'    { return 'Error' }
         'ImeErrors' { if ((Get-RowCell $Row 'Level') -ceq 'Warning') { return 'Warning' }; return 'Error' }
+        'EventErrors' { if ((Get-RowCell $Row 'Level') -ceq 'Warning') { return 'Warning' }; return 'Error' }
+        'Autopilot' { switch -CaseSensitive (Get-RowCell $Row 'State') { 'Error' { return 'Error' } 'Warning' { return 'Warning' } default { return 'OK' } } }
         'Compliance' { $s = Get-RowCell $Row 'State'; if ($s.Length -gt 0) { return $s }; if ((Get-RowCell $Row 'Met') -eq 'False') { return 'Warning' }; return 'OK' }
         'PolicyMap' {
             $n = @{}; foreach ($c in 'Errors', 'Conflicts', 'Missing', 'Different') { $v = 0; [void][int]::TryParse((Get-RowCell $Row $c), [ref]$v); $n[$c] = $v }

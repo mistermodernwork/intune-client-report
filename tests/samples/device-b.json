@@ -283,6 +283,128 @@
       "Message": "[Win32App][ContentManager] Download failed for content of app aaaaaaaa-0000-0000-0000-000000000002 System.Net.WebException: The remote name could not be resolved: 'download.example.invalid'"
     }
   ],
+  "EventErrors": [
+    {
+      "LastSeen": "2026-12-02 13:00:00",
+      "Count": 1,
+      "Log": "WindowsUpdate",
+      "Id": 20,
+      "Level": "Error",
+      "Provider": "WindowsUpdateClient",
+      "Code": "0x800F0922",
+      "Reason": "A Windows update failed to install.",
+      "Hint": "The code in the message says why; check free disk space and the servicing stack.",
+      "Message": "Installation Failure: Windows failed to install the following update with error 0x800F0922: 2026-11 Cumulative Update."
+    },
+    {
+      "LastSeen": "2026-12-02 12:00:00",
+      "Count": 1,
+      "Log": "Application",
+      "Id": 1000,
+      "Level": "Error",
+      "Provider": "Application Error",
+      "Code": "",
+      "Reason": "An application crashed.",
+      "Hint": "The first line names the program and the faulting module.",
+      "Message": "Faulting application name: Contoso.Agent.exe, version: 1.0.0.0, time stamp: 0x00000000"
+    },
+    {
+      "LastSeen": "2026-12-02 11:05:00",
+      "Count": 1,
+      "Log": "System",
+      "Id": 7,
+      "Level": "Error",
+      "Provider": "disk",
+      "Code": "",
+      "Reason": "The disk reported a bad block.",
+      "Hint": "Check the disk health (SMART / vendor tool) and plan to replace it.",
+      "Message": "The device, \\Device\\Harddisk0\\DR0, has a bad block."
+    },
+    {
+      "LastSeen": "2026-12-02 11:00:00",
+      "Count": 1,
+      "Log": "System",
+      "Id": 41,
+      "Level": "Critical",
+      "Provider": "Kernel-Power",
+      "Code": "",
+      "Reason": "The device restarted without shutting down cleanly (crash, hang, power loss or forced off).",
+      "Hint": "Look for event 1001 (bugcheck) at the same time; without one check power, firmware and drivers.",
+      "Message": "The system has rebooted without cleanly shutting down first."
+    },
+    {
+      "LastSeen": "2026-12-02 10:00:00",
+      "Count": 1,
+      "Log": "BitLocker",
+      "Id": 846,
+      "Level": "Error",
+      "Provider": "BitLocker-API",
+      "Code": "",
+      "Reason": "The BitLocker recovery key could not be backed up to Microsoft Entra ID.",
+      "Hint": "Check the Entra join (dsregcmd /status) and network; with 'require backup before enabling' BitLocker stays off until the backup works.",
+      "Message": "Failed to backup BitLocker Drive Encryption recovery information for volume C: to your Azure AD."
+    },
+    {
+      "LastSeen": "2026-12-01 09:21:00",
+      "Count": 1,
+      "Log": "Shell-Core",
+      "Id": 62407,
+      "Level": "Error",
+      "Provider": "Shell-Core",
+      "Code": "",
+      "Reason": "Enrollment Status Page: an app it tracks failed to install.",
+      "Hint": "See Win32 Apps and IME log errors for the failed app.",
+      "Message": "CloudExperienceHost Web App Event 2. Name: 'UnifiedEnrollment_ProvisioningProgressPage_ApplicationsFailed', Value: '{}'."
+    },
+    {
+      "LastSeen": "2026-12-01 09:20:00",
+      "Count": 1,
+      "Log": "Shell-Core",
+      "Id": 62407,
+      "Level": "Error",
+      "Provider": "Shell-Core",
+      "Code": "0x800705B4",
+      "Reason": "Enrollment Status Page (device preparation phase): timed out waiting for the policy providers (Intune Management Extension, ConfigMgr client) to report their policies. Code 0x800705B4: Timeout. In Autopilot: the Enrollment Status Page or a step of it ran out of time; in self-deploying mode often a device without TPM 2.0 (for example a virtual machine).",
+      "Hint": "Check the Sidecar / ConfigMgr InstallationState in the Autopilot section; for co-management see %windir%\\ccmsetup\\Logs\\ccmsetup.log.",
+      "Message": "CloudExperienceHost Web App Event 2. Name: 'CommercialOOBE_ESPDevicePreparation_PolicyProvidersInstallation_TimedOut', Value: '{\"message\":\"BootstrapStatus: Timed out waiting for all policy providers to provide a list of policies.\",\"errorCode\":2147943860}'."
+    },
+    {
+      "LastSeen": "2026-12-01 08:30:00",
+      "Count": 1,
+      "Log": "Provisioning",
+      "Id": 52,
+      "Level": "Error",
+      "Provider": "Provisioning-Diagnostics-Provider",
+      "Code": "0x80180014",
+      "Reason": "MDM enrollment blocked: Windows (MDM) or personally owned devices are blocked by an enrollment restriction, or a self-deploying / pre-provisioned Autopilot device is reused without unblocking.",
+      "Hint": "Intune: Device platform restrictions (allow Windows MDM / personally owned for the user), or Windows Autopilot devices > Unblock device and redeploy.",
+      "Message": "MDM enrollment failed. Result: 0x80180014"
+    },
+    {
+      "LastSeen": "2026-12-01 08:12:00",
+      "Count": 2,
+      "Log": "Autopilot",
+      "Id": 807,
+      "Level": "Error",
+      "Provider": "ModernDeployment-Diagnostics-Provider",
+      "Code": "",
+      "Reason": "ZtdDeviceIsNotRegistered: the device is not registered with Windows Autopilot.",
+      "Hint": "Upload the hardware hash to Intune and assign a deployment profile (or use Autopilot device preparation, which needs no registration).",
+      "Message": "ZtdDeviceIsNotRegistered"
+    },
+    {
+      "LastSeen": "2026-12-01 08:11:00",
+      "Count": 1,
+      "Log": "Autopilot",
+      "Id": 171,
+      "Level": "Error",
+      "Provider": "ModernDeployment-Diagnostics-Provider",
+      "Code": "0x801C03EA",
+      "Reason": "TPM attestation failed (needed for self-deploying mode and pre-provisioning). Code 0x801C03EA: TPM attestation failed, so the Microsoft Entra join with a device token failed (self-deploying / pre-provisioning).",
+      "Hint": "TPM 2.0, enabled, not in reduced functionality mode; update the TPM firmware. Virtual machines are not supported.",
+      "Message": "AutopilotManager failed to set TPM identity confirmed. HRESULT=0x801C03EA"
+    }
+  ],
   "Compliance": [
     {
       "Check": "osVersion",
@@ -401,6 +523,114 @@
       "LogDetail": "2026-12-03 09:10:00 1 Generic failure returned by the installer or script (exit code 1)."
     }
   ],
+  "AutopilotProfile": {
+    "CloudAssignedTenantId": "00000000-0000-0000-0000-0000000000aa",
+    "CloudAssignedTenantDomain": "contoso.example",
+    "AadTenantId": "00000000-0000-0000-0000-0000000000aa",
+    "TenantMatched": "1",
+    "IsAutopilotDisabled": "0",
+    "CloudAssignedOobeConfig": "1302",
+    "DeploymentProfileName": "WIN - Autopilot User Driven",
+    "PolicyDownloadDate": "2026-12-01T08:05:00Z"
+  },
+  "Autopilot": [
+    {
+      "Area": "Deployment",
+      "Check": "Type",
+      "Value": "Windows Autopilot (deployment profile)",
+      "State": "OK",
+      "Reason": "The device downloaded an Autopilot profile, so it is registered with Windows Autopilot.",
+      "Hint": "A registered device runs the Autopilot profile, not a device preparation policy (unless it is associated)."
+    },
+    {
+      "Area": "Profile",
+      "Check": "Tenant",
+      "Value": "contoso.example",
+      "State": "Info",
+      "Reason": "",
+      "Hint": ""
+    },
+    {
+      "Area": "Profile",
+      "Check": "Profile name",
+      "Value": "WIN - Autopilot User Driven",
+      "State": "Info",
+      "Reason": "",
+      "Hint": "From the profile cache AutopilotDDSZTDFile.json (not documented)."
+    },
+    {
+      "Area": "Profile",
+      "Check": "Join type",
+      "Value": "Microsoft Entra join",
+      "State": "Info",
+      "Reason": "",
+      "Hint": ""
+    },
+    {
+      "Area": "Profile",
+      "Check": "Tenant matched",
+      "Value": "Yes",
+      "State": "OK",
+      "Reason": "",
+      "Hint": ""
+    },
+    {
+      "Area": "Profile",
+      "Check": "OOBE settings",
+      "Value": "OobeUserNotLocalAdmin, SkipExpressSettings, SkipEula, other bits 0x500",
+      "State": "Info",
+      "Reason": "CloudAssignedOobeConfig = 1302.",
+      "Hint": "OobeUserNotLocalAdmin = the user is a standard user."
+    },
+    {
+      "Area": "Device preparation",
+      "Check": "Windows version",
+      "Value": "26100.2314",
+      "State": "OK",
+      "Reason": "",
+      "Hint": ""
+    },
+    {
+      "Area": "Device preparation",
+      "Check": "Join type",
+      "Value": "Microsoft Entra join",
+      "State": "OK",
+      "Reason": "",
+      "Hint": ""
+    },
+    {
+      "Area": "Device",
+      "Check": "TPM",
+      "Value": "Ready=True Version=2.0",
+      "State": "OK",
+      "Reason": "",
+      "Hint": ""
+    },
+    {
+      "Area": "ESP: device preparation",
+      "Check": "Intune Management Extension",
+      "Value": "Completed",
+      "State": "OK",
+      "Reason": "",
+      "Hint": ""
+    },
+    {
+      "Area": "ESP: device setup",
+      "Check": "Win32 app Contoso VPN Client (aaaaaaaa-0000-0000-0000-000000000001)",
+      "Value": "Error",
+      "State": "Error",
+      "Reason": "The app failed during the ESP; the ESP stops installing apps after a failure.",
+      "Hint": "See Win32 Apps / IME log errors for this app. 2026-12-03 08:52:05  App detection failed or the app was not detected."
+    },
+    {
+      "Area": "ESP: device setup",
+      "Check": "Win32 app Contoso Toolbox (aaaaaaaa-0000-0000-0000-000000000002)",
+      "Value": "Completed",
+      "State": "OK",
+      "Reason": "",
+      "Hint": ""
+    }
+  ],
   "LastMdmSync": "2026-12-02 18:05:00",
   "Issues": [
     {
@@ -412,6 +642,21 @@
       "Area": "Apps",
       "Severity": "Medium",
       "Issue": "1 Win32 app(s) in error state"
+    },
+    {
+      "Area": "Autopilot",
+      "Severity": "High",
+      "Issue": "5 Autopilot / enrollment error(s) (see Event log errors: Reason, Hint)"
+    },
+    {
+      "Area": "Events",
+      "Severity": "Medium",
+      "Issue": "5 important Windows error(s): crashes, disk, services, updates, BitLocker, LAPS (see Event log errors)"
+    },
+    {
+      "Area": "Autopilot",
+      "Severity": "High",
+      "Issue": "1 Autopilot / ESP check(s) failed (see Autopilot)"
     }
   ]
 }

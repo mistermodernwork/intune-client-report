@@ -169,6 +169,7 @@
       "Message": "MDM ConfigurationManager: Command failure status. CSP URI: (./Device/Vendor/MSFT/Policy/Config/Experience/AllowCortana), Result: (0x82B00006)."
     }
   ],
+  "EventErrors": [],
   "Compliance": [
     {
       "Check": "osVersion",
@@ -276,6 +277,24 @@
       "Result": "Success",
       "ErrorCode": 0,
       "LastExecution": "2026-12-03 07:40:00"
+    }
+  ],
+  "Autopilot": [
+    {
+      "Area": "Deployment",
+      "Check": "Autopilot profile",
+      "Value": "None",
+      "State": "Info",
+      "Reason": "No Autopilot profile on this device.",
+      "Hint": ""
+    },
+    {
+      "Area": "ESP",
+      "Check": "Enrollment Status Page",
+      "Value": "No tracking data",
+      "State": "Info",
+      "Reason": "The ESP did not run on this device (device preparation doesn't use it), or the data was removed.",
+      "Hint": ""
     }
   ],
   "LastMdmSync": "2026-12-03 07:50:00",

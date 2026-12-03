@@ -10,6 +10,7 @@ On the device you often can't sign in to Graph: no admin credentials on a user's
 | Why is the device non-compliant? | **Compliance** | nothing; the policy's requirements come from an export |
 | Why did a Win32 app or script fail? | **Win32 Apps** / **Scripts**: `Result`, `Reason`, `Hint`, `LogDetail` | nothing (IME registry and logs) |
 | What went wrong in the Intune Management Extension? | **IME log errors**: `Name`, `Code`, `Reason`, `Hint` | nothing (IME logs) |
+| Why did Autopilot / the ESP fail, and which other Windows errors matter? | **Autopilot / ESP**, **Event log errors** ([autopilot.md](autopilot.md)) | nothing (registry, event logs) |
 
 ## Why the device doesn't know policy names
 Windows stores applied MDM settings (`HKLM\SOFTWARE\Microsoft\PolicyManager\current`) and the MDM event log per **setting**, not per Intune policy. Intune resolves several policies into one value per setting before sending it, so the policy name never reaches the device. There are two ways to get it back:

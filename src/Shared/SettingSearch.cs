@@ -203,7 +203,10 @@ public sealed class SettingSearchIndex
             case Sections.Errors:
                 return RowState.Error;
             case Sections.ImeErrors:
+            case Sections.EventErrors:
                 return row["Level"] == "Warning" ? RowState.Warning : RowState.Error;
+            case Sections.Autopilot:
+                return row["State"] switch { "Error" => RowState.Error, "Warning" => RowState.Warning, _ => RowState.Ok };
             case Sections.Compliance:
                 return row["State"].Length > 0 ? row["State"] : row["Met"] == "False" ? RowState.Warning : RowState.Ok;   // not met, no policy export says it is required
             case Sections.PolicyMap:

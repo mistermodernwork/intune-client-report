@@ -10,6 +10,7 @@ publish/
 !data/*.json
 !tests/samples/*.json
 !tests/samples/policies/*.json
+!tests/samples/events/*.json
 IntuneClientReport-*.html
 MDMDiag-*/
 

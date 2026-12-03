@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] – 2026-12-04
+
+Windows Autopilot, device preparation and the important event log errors, collected automatically.
+
+### Added
+- **Autopilot / ESP** (new section and tab): Autopilot profile (tenant, profile name, join type, tenant matched, decoded OOBE settings), deployment type, device preparation requirements (Windows 11 24H2 or 22H2/23H2 with KB5035942, edition, Microsoft Entra join, TPM 2.0), Enrollment Status Page tracking (IME / ConfigMgr install state, every tracked Win32 app with name, state and latest IME log error, skipped phases). Each row with `State`, `Reason` and `Hint`.
+- **Event log errors** (new section and tab): Autopilot (807, 809, 815, 908, 171, 172, 100), ManagementService, provisioning, failed OOBE steps (`CloudExperienceHost` events with their `errorCode`), unexpected restarts and blue screens, disk and file system, services, application crashes, Windows Update, BitLocker key backup, LAPS. Grouped with a count, each with `Code`, `Reason` and `Hint`. New issues count Autopilot / enrollment errors and important Windows errors.
+- Code table: `0x800705B4`, `0x801C03EA`, `0x801C03F3`, `0xC1036501`, `0x80180003`, `0x80180014`, `0x80180018`, `0x80180022`, `0x801C0003`, plus the event and OOBE step tables.
+- Graph sign-in with a device code on another device: GUI **Sign in with code on another device**, `--collect --devicecode`, `-UseDeviceCode`. Like `-ResolveWithGraph`, it uses the Microsoft Graph PowerShell app (no app registration, no client secret). Graph also adds the Autopilot registration (group tag, profile assignment, enrollment state).
+- Collector `-EventsOnly [-EventLogPath <folder>]`: the event log errors as JSON without admin rights, also from `.evtx` exports or MDM diagnostics output of another device.
+- Redaction covers the Autopilot tenant id and domain.
+- [docs/autopilot.md](docs/autopilot.md).
+
 ## [1.3.0] – 2026-12-03
 
 Every Intune Management Extension error in plain words.
@@ -82,7 +95,8 @@ First public release: **IntuneClientReport.exe** ("gpresult for Intune") and **I
 - Both GUIs scale with the display DPI (high-DPI mode in the project file, WFAC010) and open at 90 % of the screen working area.
 - Author is MisterModernWork.
 
-[Unreleased]: https://github.com/mistermodernwork/intune-client-report/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/mistermodernwork/intune-client-report/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/mistermodernwork/intune-client-report/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/mistermodernwork/intune-client-report/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/mistermodernwork/intune-client-report/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/mistermodernwork/intune-client-report/compare/v1.0.0...v1.1.0
